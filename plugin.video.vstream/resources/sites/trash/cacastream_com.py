@@ -1,15 +1,12 @@
 #-*- coding: utf-8 -*-
 #Venom.
 from resources.lib.gui.hoster import cHosterGui #system de recherche pour l'hote
-from resources.lib.handler.hosterHandler import cHosterHandler #system de recherche pour l'hote
 from resources.lib.gui.gui import cGui #system d'affichage pour xbmc
-from resources.lib.gui.guiElement import cGuiElement #system d'affichage pour xbmc
 from resources.lib.handler.inputParameterHandler import cInputParameterHandler #entrer des parametres
 from resources.lib.handler.outputParameterHandler import cOutputParameterHandler #sortis des parametres
 from resources.lib.handler.requestHandler import cRequestHandler #requete url
 from resources.lib.config import cConfig #config
 from resources.lib.parser import cParser #recherche de code
-from resources.lib.util import cUtil
 import urllib2,urllib,re
 import unicodedata,htmlentitydefs
 import time
@@ -54,10 +51,10 @@ def unescape(text):
 
 def _DecryptProtectStream(url):
 
-    id = re.findall('protect-stream\.com\/PS_DL_([A-Za-z0-9\\-_]+)',url )
-    #print id[0]
+    videoId = re.findall('protect-stream\.com\/PS_DL_([A-Za-z0-9\\-_]+)',url )
+    #print(videoId[0])
     
-    oRequestHandler = cRequestHandler("http://www.protect-stream.com/w.php?u=" + id[0])
+    oRequestHandler = cRequestHandler("http://www.protect-stream.com/w.php?u=" + videoId[0])
     sHtmlContent = oRequestHandler.request();
     
     cheap = re.findall('var k=\"([^<>\"]*?)\";' , sHtmlContent)
@@ -115,7 +112,7 @@ def showSearch():
     oGui = cGui()
 
     sSearchText = oGui.showKeyBoard()
-    if (sSearchText != False):
+    if (sSearchText):
         showMovies(str(sSearchText))
         oGui.setEndOfDirectory()
         return  
@@ -156,7 +153,7 @@ def showAlpha(sLettre = ''):
         oParser = cParser()
         aResult = oParser.parse(sHtmlContent, sPattern)
         
-        if (aResult[0] == True):
+        if aResult[0]:
             total = len(aResult[1])
             dialog = cConfig().createDialog(SITE_NAME)
         
@@ -239,7 +236,7 @@ def showMovies(sSearch = ''):
 
     print aResult
     
-    if (aResult[0] == True):
+    if aResult[0]:
         total = len(aResult[1])
         dialog = cConfig().createDialog(SITE_NAME)
         
@@ -283,7 +280,7 @@ def showMovies(sSearch = ''):
         cConfig().finishDialog(dialog)
            
         sNextPage = __checkForNextPage(sHtmlContent)
-        if (sNextPage != False):
+        if (sNextPage):
             #print sNextPage
             oOutputParameterHandler = cOutputParameterHandler()
             oOutputParameterHandler.addParameter('siteUrl', str(URL_MAIN) + sNextPage)
@@ -296,7 +293,7 @@ def __checkForNextPage(sHtmlContent):
     sPattern = '<td width="124" class="page_tab"><a href="(.+?)" class="b">Page Suivante<.a><.td>'
     oParser = cParser()
     aResult = oParser.parse(sHtmlContent, sPattern)
-    if (aResult[0] == True):
+    if aResult[0]:
         return aResult[1][0]
 
     return False
@@ -349,13 +346,13 @@ def showEpisode():
     aResult = oParser.parse(sHtmlContent, sPattern)
     
     #si pas trouvé par episode
-    if (aResult[0] == False):
+    if not aResult[0]:
         sPattern = '(ABXY)*<a (class)="e" href="(.+?episode.+?html)">(.+?)<\/a>'
         aResult = oParser.parse(sHtmlContent, sPattern)
 
     #print aResult
     
-    if (aResult[0] == True):
+    if aResult[0]:
         total = len(aResult[1])
         dialog = cConfig().createDialog(SITE_NAME)
         for aEntry in aResult[1]:
@@ -412,7 +409,7 @@ def showListHosters():
 
     print aResult
     
-    if (aResult[0] == True):
+    if aResult[0]:
         #on bride car trop de resultat
         aResultMax = aResult[1]
         if len(aResultMax) > 100:
@@ -461,7 +458,7 @@ def showHosters():
         sHosterUrl = str(aResult)
 
         oHoster = cHosterGui().checkHoster(sHosterUrl)
-        if (oHoster != False):
+        if (oHoster):
             oHoster.setDisplayName(sMovieTitle)
             oHoster.setFileName(sMovieTitle)
             cHosterGui().showHoster(oGui, oHoster, sHosterUrl, sThumbnail) 

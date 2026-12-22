@@ -4,11 +4,10 @@
 
 from resources.hosters.hoster import iHoster
 from resources.hosters.uptostream import cHoster as uptostreamHoster
-from resources.lib.comaddon import dialog, VSlog, addon
+from resources.lib.comaddon import dialog, VSlog, addon, siteManager
 from resources.lib.handler.premiumHandler import cPremiumHandler
 from resources.lib.handler.requestHandler import cRequestHandler
-from resources.lib.parser import cParser
-from resources.lib.util import QuoteSafe
+from resources.sites import siteuptobox
 
 
 class cHoster(iHoster):
@@ -18,18 +17,17 @@ class cHoster(iHoster):
         self.oPremiumHandler = None
 
     def setUrl(self, url):
-        self._url = str(url)
-        self._url = self._url.replace('iframe/', '')
-        self._url = self._url.replace('http:', 'https:')
-        self._url = self._url.split('?aff_id')[0]
+        url = str(url).replace('iframe/', '')
+        url = url.replace('http:', 'https:')
+        url = url.split('?aff_id')[0]
+        super(cHoster, self).setUrl(url)
 
     def checkUrl(self, sUrl):
         return True
 
-
     def getMediaLink(self):
         self.oPremiumHandler = cPremiumHandler(self.getPluginIdentifier())
-        if (self.oPremiumHandler.isPremiumModeAvailable()):
+        if self.oPremiumHandler.isPremiumModeAvailable():
             ADDON = addon()
 
             try:
@@ -39,7 +37,7 @@ class cHoster(iHoster):
 
             if mDefault == 0:
                 ret = dialog().VSselect(['Passer en Streaming (via Uptostream)', 'Rester en direct (via Uptobox)'],
-                    'Choissisez votre mode de fonctionnement')
+                                        'Choissisez votre mode de fonctionnement')
             else:
                 # 0 is ask me, so 1 is uptostream and so on...
                 ret = mDefault - 1
@@ -58,7 +56,13 @@ class cHoster(iHoster):
             return self._getMediaLinkForGuest()
 
     def _getMediaLinkForGuest(self):
-        self._url = self._url.replace('uptobox.com/', 'uptostream.com/')
+        URL_MAIN = siteManager().getUrlMain(siteuptobox.SITE_IDENTIFIER)
+        site_extension = '.' + URL_MAIN.split('.')[1]
+
+        self._url = self._url.replace('uptobox.com/', 'uptostream' + site_extension)
+        self._url = self._url.replace('uptobox.eu/', 'uptostream' + site_extension)
+        self._url = self._url.replace('uptobox.link/', 'uptostream' + site_extension)
+        self._url = self._url.replace('/uptobox.', '/uptostream.')
 
         # On redirige vers le hoster uptostream
         oHoster = uptostreamHoster()
@@ -71,25 +75,28 @@ class cHoster(iHoster):
         if not token:
             return self._getMediaLinkForGuest()
 
+        URL_MAIN = siteManager().getUrlMain(siteuptobox.SITE_IDENTIFIER)
+        site_extension = '.' + URL_MAIN.split('.')[1]
         fileCode = self._url.split('/')[-1].split('?')[0]
-        url1 = "https://uptobox.com/api/link?token=%s&file_code=%s" % (token, fileCode)
+        url1 = URL_MAIN + "api/link?token=%s&file_code=%s" % (token, fileCode)
         try:
             oRequestHandler = cRequestHandler(url1)
             dict_liens = oRequestHandler.request(jsonDecode=True)
             statusCode = dict_liens["statusCode"]
             if statusCode == 0:  # success
-                return True, dict_liens["data"]["dlLink"]
-    
+                sUrl = dict_liens["data"]["dlLink"]
+                sUrl = sUrl.replace('.com/', site_extension)
+                return True, sUrl
+
             if statusCode == 16:  # Waiting needed
-                status = "Pas de compte Premium" #dict_liens["data"]["waiting"]
-            elif statusCode == 7:  # Invalid parameter 
-                status = dict_liens["data"]["message"]
-                status += ' - ' + dict_liens["data"]["data"]
+                status = "Pas de compte Premium"  # dict_liens["data"]["waiting"]
+            elif statusCode == 7:  # Invalid parameter
+                status = dict_liens["message"] + ' : ' + dict_liens["data"]
             else:
-                status = "Erreur inconnue : " + str(statusCode)
+                status = 'Erreur inconnue : %s, message = %s : %s' % (str(statusCode), dict_liens["message"], str(dict_liens["data"]))
         except Exception as e:
             status = e
-            
-        VSlog('UPTOBOX - ' + status)
+
+        VSlog('UPTOBOX - ' + str(status))
 
         return False

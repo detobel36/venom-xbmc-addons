@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # vStream https://github.com/Kodi-vStream/venom-xbmc-addons
-import xbmc
+# import xbmc
 
 # from resources.lib.statistic import cStatistic
 from resources.lib.home import cHome
@@ -8,11 +8,10 @@ from resources.lib.gui.gui import cGui
 from resources.lib.handler.pluginHandler import cPluginHandler
 from resources.lib.handler.inputParameterHandler import cInputParameterHandler
 from resources.lib.handler.outputParameterHandler import cOutputParameterHandler
-from resources.lib.comaddon import progress, VSlog, addon, window
+from resources.lib.comaddon import progress, VSlog, addon, window, siteManager, addonManager
 from resources.lib.search import cSearch
 # http://kodi.wiki/view/InfoLabels
 # http://kodi.wiki/view/List_of_boolean_conditions
-
 
 ####################
 #
@@ -29,7 +28,7 @@ DEBUG = False
 if DEBUG:
 
     import sys  # pydevd module need to be copied in Kodi\system\python\Lib\pysrc
-    sys.path.append('H:\Program Files\Kodi\system\Python\Lib\pysrc')
+# decommenter pour DEBUG    sys.path.append('C:\Logiciels\Kodi20\system\Python\Lib\pysrc')
 
     try:
         import pysrc.pydevd as pydevd
@@ -48,7 +47,7 @@ class main:
         self.parseUrl()
 
     def parseUrl(self):
-        # Exclue les appels par des plugins qu'on ne sait pas gérer, par exemple :  plugin://plugin.video.vstream/extrafanart
+        # Exclue les appels par des plugins qu'on ne sait pas gérer, par exemple : plugin://plugin.video.vstream/extrafanart
         oPluginHandler = cPluginHandler()
         pluginPath = oPluginHandler.getPluginPath()
         if pluginPath == 'plugin://plugin.video.vstream/extrafanart/':
@@ -63,6 +62,10 @@ class main:
             sFunction = "load"
 
         if sFunction == 'setSetting':
+            addon = None
+            if oInputParameterHandler.exist('addon'):
+                addon = oInputParameterHandler.getValue('addon')
+
             if oInputParameterHandler.exist('id'):
                 plugin_id = oInputParameterHandler.getValue('id')
             else:
@@ -73,7 +76,7 @@ class main:
             else:
                 return
 
-            setSetting(plugin_id, value)
+            setSetting(addon, plugin_id, value)
             return
 
         if sFunction == 'setSettings':
@@ -103,6 +106,9 @@ class main:
             if isFav(sSiteName, sFunction):
                 return
 
+            if isWatched(sSiteName, sFunction):
+                return
+
             if isViewing(sSiteName, sFunction):
                 return
 
@@ -129,7 +135,9 @@ class main:
 
             if sSiteName == 'globalSources':
                 oGui = cGui()
-                aPlugins = oPluginHandler.getAvailablePlugins(force=True)
+                aPlugins = oPluginHandler.getAvailablePlugins(force=(sFunction == 'globalSources'))
+
+                sitesManager = siteManager()
 
                 if len(aPlugins) == 0:
                     addons = addon()
@@ -137,10 +145,15 @@ class main:
                     oGui.updateDirectory()
                 else:
                     for aPlugin in aPlugins:
+
+                        sitename = aPlugin[0]
+                        if not sitesManager.isActive(aPlugin[1]):
+                            sitename = '[COLOR red][OFF] ' + sitename + '[/COLOR]'
+
                         oOutputParameterHandler = cOutputParameterHandler()
                         oOutputParameterHandler.addParameter('siteUrl', 'http://venom')
                         icon = 'sites/%s.png' % (aPlugin[1])
-                        oGui.addDir(aPlugin[1], 'load', aPlugin[0], icon, oOutputParameterHandler)
+                        oGui.addDir(aPlugin[1], 'load', sitename, icon, oOutputParameterHandler)
 
                 oGui.setEndOfDirectory()
                 return
@@ -165,13 +178,19 @@ class main:
                 return
 
 
-def setSetting(plugin_id, value):
+def setSetting(addon_id, param, value):
+    
+    if addon_id:
+        if 'vstream_source_' in addon_id:
+            return siteManager().setProperty(addon_id.replace('vstream_source_', ''), param, value)
+        return addonManager().setSettingAddon(addon_id, param, value)
+        
     addons = addon()
-    setting = addons.getSetting(plugin_id)
+    setting = addons.getSetting(param)
 
     # modifier si différent
     if setting != value:
-        addons.setSetting(plugin_id, value)
+        addons.setSetting(param, value)
         return True
 
     return False
@@ -220,6 +239,15 @@ def isGui(sSiteName, sFunction):
 def isFav(sSiteName, sFunction):
     if sSiteName == 'cFav':
         plugins = __import__('resources.lib.bookmark', fromlist=['cFav']).cFav()
+        function = getattr(plugins, sFunction)
+        function()
+        return True
+    return False
+
+
+def isWatched(sSiteName, sFunction):
+    if sSiteName == 'cWatched':
+        plugins = __import__('resources.lib.watched', fromlist=['cWatched']).cWatched()
         function = getattr(plugins, sFunction)
         function()
         return True

@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# https://github.com/Kodi-vStream/venom-xbmc-addons
-# Venom.
-from resources.lib.comaddon import dialog, addon, xbmc, isMatrix
+# vStream https://github.com/Kodi-vStream/venom-xbmc-addons
+import xbmc
+
+from resources.lib.comaddon import dialog, addon, isMatrix
 from resources.lib.db import cDb
 from resources.lib.handler.inputParameterHandler import cInputParameterHandler
 from resources.lib.handler.outputParameterHandler import cOutputParameterHandler
@@ -29,12 +30,19 @@ class cViewing:
 
         meta = {}
         meta['titleWatched'] = sTitleWatched
-        meta['cat'] = sCat
+        if sCat:
+            meta['cat'] = sCat
 
         with cDb() as db:
-            if db.del_viewing(meta):
+            isdel = db.del_viewing(meta)
+
+            # suppression du point de reprise
+            db.del_resume(meta)
+
+            if isdel:
                 self.DIALOG.VSinfo(addon().VSlang(30072))
                 cGui().updateDirectory()
+            
             return True
 
     # Suppression d'un bookmark depuis un Widget
@@ -54,8 +62,30 @@ class cViewing:
 
             return True
 
+    def showMenu(self):
+        oGui = cGui()
+        addons = addon()
+
+        oOutputParameterHandler = cOutputParameterHandler()
+        oGui.addDir(SITE_IDENTIFIER, 'getViewing', addons.VSlang(30126), 'vod.png', oOutputParameterHandler)
+
+        oOutputParameterHandler = cOutputParameterHandler()
+        oOutputParameterHandler.addParameter('sCat', '1')  # films
+        oGui.addDir(SITE_IDENTIFIER, 'getViewing', addons.VSlang(30120), 'films.png', oOutputParameterHandler)
+
+        oOutputParameterHandler.addParameter('sCat', '4')  # saisons
+        oGui.addDir(SITE_IDENTIFIER, 'getViewing', '%s/%s' % (self.ADDON.VSlang(30121), self.ADDON.VSlang(30122)), 'series.png', oOutputParameterHandler)
+
+        oOutputParameterHandler.addParameter('sCat', '5')  # Divers
+        oGui.addDir(SITE_IDENTIFIER, 'getViewing', self.ADDON.VSlang(30410), 'buzz.png', oOutputParameterHandler)
+
+        oGui.setEndOfDirectory()
+
     def getViewing(self):
         oGui = cGui()
+
+        oInputParameterHandler = cInputParameterHandler()
+        catFilter = oInputParameterHandler.getValue('sCat')
 
         with cDb() as DB:
             row = DB.get_viewing()
@@ -87,7 +117,10 @@ class cViewing:
                     function = data['fav']
                     cat = data['cat']
                     sSeason = data['season']
-                    sTmdbId = data['tmdb_id']  # if 'tmdb_id' in data else None
+                    sTmdbId = data['tmdb_id'] if data['tmdb_id'] != '0' else None
+
+                    if catFilter is not False and cat != catFilter:
+                        continue
 
                     oOutputParameterHandler = cOutputParameterHandler()
                     oOutputParameterHandler.addParameter('siteUrl', siteurl)
@@ -99,18 +132,22 @@ class cViewing:
                     oOutputParameterHandler.addParameter('isViewing', True)
 
                     # pourcentage de lecture
-                    meta = {}
-                    meta['title'] = sTitleWatched
-                    resumetime, totaltime = DB.get_resume(meta)
-                    oOutputParameterHandler.addParameter('ResumeTime', resumetime)
-                    oOutputParameterHandler.addParameter('TotalTime', totaltime)
+                    # meta = {}
+                    # meta['titleWatched'] = sTitleWatched
+                    # resumetime, totaltime = DB.get_resume(meta)
+                    # oOutputParameterHandler.addParameter('ResumeTime', resumetime)
+                    # oOutputParameterHandler.addParameter('TotalTime', totaltime)
+
+                    # if sTmdbId and resumetime == 0:
+                    #     if self.ADDON.getSetting('use_trakt_addon') == 'true':
+                    #         cTrakt().getPlayback(sTmdbId)
 
                     if cat == '1':
                         oListItem = oGui.addMovie(site, function, title, 'films.png', '', title, oOutputParameterHandler)
-                    elif cat == '5':
-                        oListItem = oGui.addMisc(site, function, title, 'films.png', '', title, oOutputParameterHandler)
                     elif cat == '4':
                         oListItem = oGui.addSeason(site, function, title, 'series.png', '', title, oOutputParameterHandler)
+                    elif cat == '5':
+                        oListItem = oGui.addMisc(site, function, title, 'buzz.png', '', title, oOutputParameterHandler)
                     else:
                         oListItem = oGui.addTV(site, function, title, 'series.png', '', title, oOutputParameterHandler)
 
@@ -124,6 +161,7 @@ class cViewing:
         # Vider toute la catégorie n'est pas accessible lors de l'utilisation en Widget
         if not xbmc.getCondVisibility('Window.IsActive(home)'):
             oOutputParameterHandler = cOutputParameterHandler()
+            oOutputParameterHandler.addParameter('sCat', catFilter)
             oGui.addDir(SITE_IDENTIFIER, 'delViewing', self.ADDON.VSlang(30211), 'trash.png', oOutputParameterHandler)
 
         oGui.setEndOfDirectory()

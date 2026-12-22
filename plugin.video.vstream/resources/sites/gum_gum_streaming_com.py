@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-# https://github.com/Kodi-vStream/venom-xbmc-addons
+# vStream https://github.com/Kodi-vStream/venom-xbmc-addons
+import re
+
 from resources.lib.gui.hoster import cHosterGui
 from resources.lib.gui.gui import cGui
 from resources.lib.handler.inputParameterHandler import cInputParameterHandler
@@ -7,44 +9,47 @@ from resources.lib.handler.outputParameterHandler import cOutputParameterHandler
 from resources.lib.handler.requestHandler import cRequestHandler
 from resources.lib.parser import cParser
 from resources.lib.comaddon import progress, siteManager
-
-import re
+from resources.lib.util import cUtil
 
 SITE_IDENTIFIER = 'gum_gum_streaming_com'
 SITE_NAME = 'Gum-Gum-Streaming'
 SITE_DESC = 'Animés VF/VOSTFR'
 
 URL_MAIN = siteManager().getUrlMain(SITE_IDENTIFIER)
-# URL_MAIN = 'https://gum-gum-streaming.co/'  # sans pub
 
 ANIM_ANIMS = (True, 'load')
-ANIM_NEWS = (URL_MAIN, 'showNews')
-ANIM_VFS = (URL_MAIN + 'vf/', 'showAnimes')
-ANIM_VOSTFRS = (URL_MAIN + 'vostfr/', 'showAnimes')
-ANIM_MOVIES = (URL_MAIN + 'films/', 'showMovies')
+ANIM_NEWS = ('/', 'showNews')
+ANIM_VFS = ('vf/', 'showAnimes')
+ANIM_VOSTFRS = ('vostfr/', 'showMenuVOSTFR')
+ANIM_MOVIES = ('films/', 'showAnimes')
+
+URL_SEARCH_ANIMS = ('?s=', 'showAnimes')
 
 
 def load():
     oGui = cGui()
 
     oOutputParameterHandler = cOutputParameterHandler()
+    oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_ANIMS[0])
+    oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche', 'search-animes.png', oOutputParameterHandler)
+    
     oOutputParameterHandler.addParameter('siteUrl', ANIM_NEWS[0])
-    oGui.addDir(SITE_IDENTIFIER, ANIM_NEWS[1], 'Animés (Derniers ajouts)', 'news.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, ANIM_NEWS[1], 'Derniers ajouts', 'news.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', ANIM_VFS[0])
     oGui.addDir(SITE_IDENTIFIER, ANIM_VFS[1], 'Animés (VF)', 'vf.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', 'https://gum-gum-streaming.com/vostfr1/')
-    oGui.addDir(SITE_IDENTIFIER, ANIM_VOSTFRS[1], 'Animés (VOSTFR) (A-F)', 'vostfr.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', 'vostfr1/')
+    oGui.addDir(SITE_IDENTIFIER, 'showAnimes', 'Animés (VOSTFR) (A-F)', 'vostfr.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', 'https://gum-gum-streaming.com/vostfr2/')
-    oGui.addDir(SITE_IDENTIFIER, ANIM_VOSTFRS[1], 'Animés (VOSTFR) (G-L)', 'vostfr.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', 'vostfr2/')
+    oGui.addDir(SITE_IDENTIFIER, 'showAnimes', 'Animés (VOSTFR) (G-L)', 'vostfr.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', 'https://gum-gum-streaming.com/vostfr3/')
-    oGui.addDir(SITE_IDENTIFIER, ANIM_VOSTFRS[1], 'Animés (VOSTFR) (M-R)', 'vostfr.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', 'vostfr3/')
+    oGui.addDir(SITE_IDENTIFIER, 'showAnimes', 'Animés (VOSTFR) (M-R)', 'vostfr.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', 'https://gum-gum-streaming.com/vostfr4/')
-    oGui.addDir(SITE_IDENTIFIER, ANIM_VOSTFRS[1], 'Animés (VOSTFR) (S-Z)', 'vostfr.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', 'vostfr4/')
+    oGui.addDir(SITE_IDENTIFIER, 'showAnimes', 'Animés (VOSTFR) (S-Z)', 'vostfr.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', ANIM_MOVIES[0])
     oGui.addDir(SITE_IDENTIFIER, ANIM_MOVIES[1], 'Films', 'animes.png', oOutputParameterHandler)
@@ -52,30 +57,57 @@ def load():
     oGui.setEndOfDirectory()
 
 
+def showMenuVOSTFR():
+    oGui = cGui()
+
+    oOutputParameterHandler = cOutputParameterHandler()
+    oOutputParameterHandler.addParameter('siteUrl', 'vostfr1/')
+    oGui.addDir(SITE_IDENTIFIER, 'showAnimes', 'Animés (VOSTFR) (A-F)', 'vostfr.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', 'vostfr2/')
+    oGui.addDir(SITE_IDENTIFIER, 'showAnimes', 'Animés (VOSTFR) (G-L)', 'vostfr.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', 'vostfr3/')
+    oGui.addDir(SITE_IDENTIFIER, 'showAnimes', 'Animés (VOSTFR) (M-R)', 'vostfr.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', 'vostfr4/')
+    oGui.addDir(SITE_IDENTIFIER, 'showAnimes', 'Animés (VOSTFR) (S-Z)', 'vostfr.png', oOutputParameterHandler)
+
+    oGui.setEndOfDirectory()
+
+
+def showSearch():
+    oGui = cGui()
+    oInputParameterHandler = cInputParameterHandler()
+    sUrl = oInputParameterHandler.getValue('siteUrl')
+
+    sSearchText = oGui.showKeyBoard()
+    if sSearchText:
+        showAnimes(sUrl + sSearchText)
+        oGui.setEndOfDirectory()
+        return
+
+
 def showNews():
     oGui = cGui()
     oParser = cParser()
     oInputParameterHandler = cInputParameterHandler()
-    sUrl = oInputParameterHandler.getValue('siteUrl')
+    sUrl = URL_MAIN + oInputParameterHandler.getValue('siteUrl')
 
     oRequestHandler = cRequestHandler(sUrl)
     sHtmlContent = oRequestHandler.request()
 
-    # sPattern = 'Dernier (VF|VOSTFR|OAV|Film)\s*: (?:<a |<a title="([^"]+)" )href="([^"]+)" data-wpel-link="internal">([^<]+)'
-    sPattern = 'Dernier (VF|VOSTFR|OAV|Film)\s*: (<a|<a title="([^"]+)") href="([^"]+)" data-wpel-link="internal">([^<]+)'
+    # desc url thumb title
+    sPattern = '<a class="fleft" title="Synopsis: (.+?)" href="([^"]+)".+?data-src="([^&]+).+?link="internal">([^<]+)'
     aResult = oParser.parse(sHtmlContent, sPattern)
 
-    if aResult[0] is True:
+    if aResult[0]:
         oOutputParameterHandler = cOutputParameterHandler()
         for aEntry in aResult[1]:
-            if '' == aEntry[2]:  # titre absent donc on le recup dans l'url
-                sNum = aEntry[4]
-                sTitle = re.sub(URL_MAIN, '', aEntry[3])
-                sTitle = sTitle.replace('-', ' ')[:-1] + ' ' + sNum.replace('N°', 'E')
-                sUrl = aEntry[3]
-            else:
-                sTitle = aEntry[2]
-                sUrl = aEntry[3]
+            sDesc = aEntry[0].replace('=""', '').replace('"="', '')
+            sUrl = aEntry[1]
+            sThumb = aEntry[2]
+            sTitle = aEntry[3]
 
             # traitement pour affichage de la langue
             sLang = ''
@@ -87,29 +119,42 @@ def showNews():
             sTitle = sTitle.replace(' VOSTFR', '').replace(' VF', '').replace(' vf', '')
             sDisplayTitle = ('%s (%s)') % (sTitle, sLang)
 
-            sFilter = re.search('(\d+)-(\d+)', sUrl)
-            if sFilter:
-                continue
+            # sFilter = re.search('(\d+)-(\d+)', sUrl)
+            # if sFilter:
+            #     continue
 
             oOutputParameterHandler.addParameter('siteUrl', sUrl)
+            oOutputParameterHandler.addParameter('sThumb', sThumb)
+            oOutputParameterHandler.addParameter('sLang', sLang)
             oOutputParameterHandler.addParameter('sMovieTitle', sTitle)
-            oGui.addLink(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, '', '', oOutputParameterHandler)
+            oGui.addLink(SITE_IDENTIFIER, 'showEpisodes', sDisplayTitle, sThumb, sDesc, oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
 
-def showAnimes():
+def showAnimes(sSearch=''):
     oGui = cGui()
     oParser = cParser()
-    oInputParameterHandler = cInputParameterHandler()
-    sUrl = oInputParameterHandler.getValue('siteUrl')
 
+    bFilm = False
+    if sSearch:
+        oUtil = cUtil()
+        sSearchText = sSearch.split('=')[1].replace('%20', ' ')
+        sUrl = URL_MAIN + sSearch
+        sPattern = '<header class="entry-header"><h2 class="entry-title"><a href="([^"]+)" data-wpel-link="internal">([^<]+)'        
+    else:
+        oInputParameterHandler = cInputParameterHandler()
+        sUrl = URL_MAIN + oInputParameterHandler.getValue('siteUrl')
+        bFilm = '/films/' in sUrl
+        sPattern = 'Synopsis:([^"]+)" href="([^"]+).+?">([^<]+).+?data-src="([^"]+)'
+        
     oRequestHandler = cRequestHandler(sUrl)
     sHtmlContent = oRequestHandler.request()
-    sPattern = 'Synopsis:([^"]+)" href="([^"]+).+?">([^<]+).+?data-lazy-src="([^"]+)'
     aResult = oParser.parse(sHtmlContent, sPattern)
 
-    if aResult[0] is True:
+    if aResult[0]:
+        sThumb = ''
+        sDesc = ''
         total = len(aResult[1])
         progress_ = progress().VScreate(SITE_NAME, large=True)
         oOutputParameterHandler = cOutputParameterHandler()
@@ -118,22 +163,54 @@ def showAnimes():
             if progress_.iscanceled():
                 break
 
-            sDesc = aEntry[0]
-            sUrl = aEntry[1]
-            sTitle = aEntry[2]
-            sThumb = aEntry[3]
+            if sSearch:
+                sUrl = aEntry[0]
+                if '-film-' in sUrl:
+                    continue
+                sTitle = aEntry[1]
+            else:
+                sDesc = aEntry[0]
+                sUrl = aEntry[1]
+                sTitle = aEntry[2]
+                sThumb = aEntry[3]
+
+            sLang = sTitle.split(' ')[-1]
+            if sLang in ['VF', 'VOSTFR']:
+                sTitle = sTitle.replace(sLang, '')
+            else:
+                sLang = ''
 
             # traitement du titre pour compatibilite
-            sTitle = sTitle.replace('(', ' ').replace(')', ' ')
+            sTitle = sTitle.replace(', le Film', '')
+            sTitle = sTitle.replace('(', ' - ').replace(')', ' ')
             sTitle = re.sub('([0-9]+) .. ([0-9\?]+)', '\\1-\\2', sTitle)
             sTitle = re.sub('([0-9]+) & ([0-9\?]+)', '\\1-\\2', sTitle)
 
+            bList = ', les Films' in sTitle
+            sTitle = sTitle.replace(', les Films', '')
+
+            if sSearch: # Filtre de recherche
+                if not oUtil.CheckOccurence(sSearchText, sTitle):
+                    continue
+            if sLang:
+                sTitle = '%s (%s)' % (sTitle, sLang)
+
             oOutputParameterHandler.addParameter('siteUrl', sUrl)
             oOutputParameterHandler.addParameter('sMovieTitle', sTitle)
+            oOutputParameterHandler.addParameter('sLang', sLang)
 
-            oGui.addAnime(SITE_IDENTIFIER, 'showEpisodes', sTitle, 'animes.png', sThumb, sDesc, oOutputParameterHandler)
+            if bFilm:
+                if bList:
+                    oGui.addMovie(SITE_IDENTIFIER, 'showMovieList', sTitle, 'animes.png', sThumb, sDesc, oOutputParameterHandler)
+                else:
+                    oGui.addMovie(SITE_IDENTIFIER, 'showHosters', sTitle, 'animes.png', sThumb, sDesc, oOutputParameterHandler)
+            else:
+                oGui.addAnime(SITE_IDENTIFIER, 'showEpisodes', sTitle, 'animes.png', sThumb, sDesc, oOutputParameterHandler)
+        
         progress_.VSclose(progress_)
-    oGui.setEndOfDirectory()
+
+    if not sSearch:
+        oGui.setEndOfDirectory()
 
 
 def showEpisodes():
@@ -142,6 +219,7 @@ def showEpisodes():
     oInputParameterHandler = cInputParameterHandler()
     sUrl = oInputParameterHandler.getValue('siteUrl')
     sSerieTitle = oInputParameterHandler.getValue('sMovieTitle')
+    sThumb = oInputParameterHandler.getValue('sThumb')
 
     oRequestHandler = cRequestHandler(sUrl)
     sHtmlContent = oRequestHandler.request()
@@ -159,20 +237,16 @@ def showEpisodes():
         sDesc = sDesc.replace('<br />', '').replace('&#8216;', '\'')
 
     # récupération du poster
-    sThumb = ''
     sPattern = '<h4 style=".+?"><img class="alignright".+?data-lazy-src="(.+?)"'
     sThumbResult = oParser.parse(sUsentContent, sPattern)
     if sThumbResult[0]:
         sThumb = sThumbResult[1][0]
 
-    sPattern = '<h2 style="color: #.+?">([^<]+)|href="([^"]+)">([^<]+)</a>'
+    sPattern = '<h2 style="color: #.+?">([^<]+)|href="http([^"]+)".+?>([^<]+)<\/a>'
     aResult = oParser.parse(sUsentContent, sPattern)
 
-    if aResult[0] is False:
-        oGui.addText(SITE_IDENTIFIER)
-
-    sSaison = ''
-    if aResult[0] is True:
+    if aResult[0]:
+        sSaison = ''
         total = len(aResult[1])
         progress_ = progress().VScreate(SITE_NAME)
         oOutputParameterHandler = cOutputParameterHandler()
@@ -188,55 +262,23 @@ def showEpisodes():
                     sSaison = sSaison[:sSaison.index(':')]
                 sSaison = sSaison.capitalize().strip()
             else:
-                aUrl = aEntry[1]
+                aUrl = 'http' + aEntry[1]
                 sDisplayTitle = aEntry[2].replace('•', '').strip()
-                if sSaison:
-                    sDisplayTitle += ' ' + sSaison
-                
-                sTitle = sSerieTitle + ' | ' + sDisplayTitle 
+                if sDisplayTitle.endswith(':'):
+                    sDisplayTitle = sDisplayTitle[:-1]
 
                 oOutputParameterHandler.addParameter('siteUrl', aUrl)
-                oOutputParameterHandler.addParameter('sMovieTitle', sTitle)
                 oOutputParameterHandler.addParameter('sDesc', sDesc)
                 oOutputParameterHandler.addParameter('sThumb', sThumb)
-                oGui.addEpisode(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, '', sThumb, sDesc, oOutputParameterHandler)
+                if 'Film' in sSaison:
+                    sDisplayTitle = re.sub('Film \d+:', '', sDisplayTitle)
+                    sDisplayTitle = sDisplayTitle + " - " + sSerieTitle
+                    oOutputParameterHandler.addParameter('sMovieTitle', sDisplayTitle)
+                    oGui.addMovie(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, 'animes.png', sThumb, sDesc, oOutputParameterHandler)
+                else:
+                    oOutputParameterHandler.addParameter('sMovieTitle', sDisplayTitle)
+                    oGui.addMisc(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, 'animes.png', sThumb, sDesc, oOutputParameterHandler)
 
-    oGui.setEndOfDirectory()
-
-
-def showMovies():
-    oGui = cGui()
-    oParser = cParser()
-    oInputParameterHandler = cInputParameterHandler()
-    sUrl = oInputParameterHandler.getValue('siteUrl')
-
-    oRequestHandler = cRequestHandler(sUrl)
-    sHtmlContent = oRequestHandler.request()
-    sPattern = 'style="width: 280px;"><h2><a title="Synopsis: (.+?)" href="([^"]+).+?>([^<]+).+?data-lazy-src="([^"]+)'
-    aResult = oParser.parse(sHtmlContent, sPattern)
-
-    if aResult[0] is True:
-        total = len(aResult[1])
-        progress_ = progress().VScreate(SITE_NAME, large=True)
-        oOutputParameterHandler = cOutputParameterHandler()
-        for aEntry in aResult[1]:
-            progress_.VSupdate(progress_, total)
-            if progress_.iscanceled():
-                break
-
-            sDesc = aEntry[0]
-            sUrl = aEntry[1]
-            sTitle = aEntry[2]
-            sThumb = aEntry[3]
-
-            oOutputParameterHandler.addParameter('siteUrl', sUrl)
-            oOutputParameterHandler.addParameter('sMovieTitle', sTitle)
-            if sTitle.lower().find('les films') != -1:
-                oGui.addMovie(SITE_IDENTIFIER, 'showMovieList', sTitle, 'animes.png', sThumb, sDesc, oOutputParameterHandler)
-            else:
-                oGui.addMovie(SITE_IDENTIFIER, 'showHosters', sTitle, 'animes.png', sThumb, sDesc, oOutputParameterHandler)
-
-        progress_.VSclose(progress_)
     oGui.setEndOfDirectory()
 
 
@@ -245,21 +287,28 @@ def showMovieList():
     oParser = cParser()
     oInputParameterHandler = cInputParameterHandler()
     sUrl = oInputParameterHandler.getValue('siteUrl')
+    sMovieTitle = oInputParameterHandler.getValue('sMovieTitle')
 
     oRequestHandler = cRequestHandler(sUrl)
     sHtmlContent = oRequestHandler.request()
-    sPattern = '<a title=".+?" href="([^"]+)">(.+?)</a>'
+    
+    # url    title
+#    sPattern = '<h2 style="text-align: center;"><a[^<]+href="([^"]+)" data-wpel-link="internal">([^<]+)'
+    sPattern = '<a[^<]+href="([^"]+)" data-wpel-link="internal">([^<]+)<\/a>(<br \/>|<\/h2)'
     aResult = oParser.parse(sHtmlContent, sPattern)
 
-    if aResult[0] is True:
+    if aResult[0]:
         oOutputParameterHandler = cOutputParameterHandler()
         for aEntry in aResult[1]:
             sUrl = aEntry[0]
-            sTitle = aEntry[1]
-
+            sDisplayTitle = sTitle = aEntry[1].replace('•', '')
+            
+            epTitle = re.sub('Film \d+:', '', sTitle)
+            if len(epTitle.replace(' ', ''))==0:
+                sDisplayTitle = sTitle + ' ' + sMovieTitle
             oOutputParameterHandler.addParameter('siteUrl', sUrl)
-            oOutputParameterHandler.addParameter('sMovieTitle', sTitle)
-            oGui.addLink(SITE_IDENTIFIER, 'showHosters', sTitle, '', '', oOutputParameterHandler)
+            oOutputParameterHandler.addParameter('sMovieTitle', sDisplayTitle)
+            oGui.addMovie(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, '', '', '', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -272,18 +321,18 @@ def showHosters():
     sTitle = oInputParameterHandler.getValue('sMovieTitle')
     oRequestHandler = cRequestHandler(sUrl)
     sHtmlContent = oRequestHandler.request()
-    sPattern = '<div class="container"><a href="([^"]+)'
+    sPattern = '<div class="video-container"> ?<iframe.+?data-litespeed-src="([^"]+)'
     aResult = oParser.parse(sHtmlContent, sPattern)
 
     sTexte = "[COLOR red]Animés dispo gratuitement et légalement sur :[/COLOR]"
     if 'animedigitalnetwork.fr' in str(aResult[1]):
-        oGui.addText(SITE_IDENTIFIER, sTexte + "[COLOR coral] anime digital network[/COLOR]")
+        oGui.addText(SITE_IDENTIFIER, sTexte + "[COLOR coral] anime digital network[/COLOR]", 'animes.png')
     elif 'crunchyroll.com' in str(aResult[1]):
-        oGui.addText(SITE_IDENTIFIER, sTexte + "[COLOR coral] crunchyroll[/COLOR]")
+        oGui.addText(SITE_IDENTIFIER, sTexte + "[COLOR coral] crunchyroll[/COLOR]", 'animes.png')
     elif 'wakanim.tv' in str(aResult[1]):
-        oGui.addText(SITE_IDENTIFIER, sTexte + "[COLOR coral] wakanim[/COLOR]")
+        oGui.addText(SITE_IDENTIFIER, sTexte + "[COLOR coral] wakanim[/COLOR]", 'animes.png')
     else:
-        if aResult[0] is True:
+        if aResult[0]:
             for aEntry in aResult[1]:
                 sHosterUrl = aEntry
                 if not sHosterUrl.startswith('http'):
@@ -293,7 +342,7 @@ def showHosters():
                     sHosterUrl = GetTinyUrl(sHosterUrl)
 
                 oHoster = cHosterGui().checkHoster(sHosterUrl)
-                if (oHoster != False):
+                if oHoster:
                     oHoster.setDisplayName(sTitle)
                     oHoster.setFileName(sTitle)
                     cHosterGui().showHoster(oGui, oHoster, sHosterUrl, '')
@@ -334,15 +383,15 @@ def GetTinyUrl(url):
     else:
         UA = 'Mozilla/5.0 (Windows NT 6.1; WOW64; rv:56.0) Gecko/20100101 Firefox/56.0'
         oRequestHandler = cRequestHandler(url)
-        oRequestHandler.disableRedirect(1)
+        oRequestHandler.disableRedirect()
         oRequestHandler.addHeaderEntry('User-Agent', UA)
         oRequestHandler.addHeaderEntry('Referer', URL_MAIN)
-        reponse = oRequestHandler.request()
-        UrlRedirect = reponse.GetRealUrl()
+        oRequestHandler.request()
+        UrlRedirect = oRequestHandler.getRealUrl()
 
         if not(UrlRedirect == url):
             url = UrlRedirect
-        elif 'Location' in reponse.getResponseHeader():
-            url = reponse.getResponseHeader()['Location']
+        elif 'Location' in oRequestHandler.getResponseHeader():
+            url = oRequestHandler.getResponseHeader()['Location']
 
     return url

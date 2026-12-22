@@ -16,9 +16,7 @@ try:  # Python 2
 except ImportError:  # Python 3
     import urllib.request as urllib2
 
-from resources.lib.handler.requestHandler import cRequestHandler
 from resources.lib.comaddon import addon, dialog, VSlog, window, VSPath, siteManager
-# from resources.lib.util import urlEncode
 
 try:
     from sqlite3 import dbapi2 as sqlite
@@ -46,11 +44,11 @@ class cClear:
             addon('script.module.urlresolver').openSettings()
             return
 
-        elif (env == 'metahandler'):
+        if (env == 'metahandler'):
             addon('script.module.metahandler').openSettings()
             return
 
-        elif (env == 'changelog_old'):
+        if (env == 'changelog_old'):
             sUrl = 'https://raw.githubusercontent.com/Kodi-vStream/venom-xbmc-addons/master/plugin.video.vstream/changelog.txt'
             try:
                 oRequest = urllib2.Request(sUrl)
@@ -67,7 +65,7 @@ class cClear:
                 self.DIALOG.VSerror("%s, %s" % (self.ADDON.VSlang(30205), sUrl))
             return
 
-        elif (env == 'changelog'):
+        if (env == 'changelog'):
 
             class XMLDialog(xbmcgui.WindowXMLDialog):
 
@@ -129,7 +127,7 @@ class cClear:
             del wd
             return
 
-        elif (env == 'soutient'):
+        if (env == 'soutient'):
             sUrl = 'https://raw.githubusercontent.com/Kodi-vStream/venom-xbmc-addons/master/plugin.video.vstream/soutient.txt'
             try:
                 oRequest = urllib2.Request(sUrl)
@@ -146,31 +144,7 @@ class cClear:
                 self.DIALOG.VSerror("%s, %s" % (self.ADDON.VSlang(30205), sUrl))
             return
 
-        elif (env == 'addon'):  # Vider le cache des métadonnées
-            if self.DIALOG.VSyesno(self.ADDON.VSlang(30456)):
-                cached_Cache = "special://home/userdata/addon_data/plugin.video.vstream/video_cache.db"
-                # important seul xbmcvfs peux lire le special
-                try:
-                    cached_Cache = VSPath(cached_Cache).decode("utf-8")
-                except AttributeError:
-                    cached_Cache = VSPath(cached_Cache)
-
-                try:
-                    db = sqlite.connect(cached_Cache)
-                    dbcur = db.cursor()
-                    dbcur.execute('DELETE FROM movie')
-                    dbcur.execute('DELETE FROM tvshow')
-                    dbcur.execute('DELETE FROM season')
-                    dbcur.execute('DELETE FROM episode')
-                    db.commit()
-                    dbcur.close()
-                    db.close()
-                    self.DIALOG.VSinfo(self.ADDON.VSlang(30090))
-                except:
-                    self.DIALOG.VSerror(self.ADDON.VSlang(30091))
-            return
-
-        elif (env == 'clean'):
+        if (env == 'clean'):
             liste = ['Historiques des recherches', 'Marque-Pages', 'En cours de lecture',
                      'Niveau de lecture', 'Marqués vues', 'Téléchargements']
             ret = self.DIALOG.VSselect(liste, self.ADDON.VSlang(30110))
@@ -211,56 +185,8 @@ class cClear:
                     VSlog("Exception runscript sql_drop: {0}".format(err))
             return
 
-        elif (env == 'xbmc'):
-            if self.DIALOG.VSyesno(self.ADDON.VSlang(30456)):
-                path = "special://temp/"
-                try:
-                    xbmcvfs.rmdir(path, True)
-                    self.DIALOG.VSok(self.ADDON.VSlang(30092))
-                except:
-                    self.DIALOG.VSerror(self.ADDON.VSlang(30093))
-            return
-
-        elif (env == 'fi'):
-            if self.DIALOG.VSyesno(self.ADDON.VSlang(30456)):
-                path = "special://temp/archive_cache/"
-                try:
-                    xbmcvfs.rmdir(path, True)
-                    self.DIALOG.VSok(self.ADDON.VSlang(30095))
-                except:
-                    self.DIALOG.VSerror(self.ADDON.VSlang(30096))
-            return
-
-        elif (env == 'uplog'):
-            if self.DIALOG.VSyesno(self.ADDON.VSlang(30456)):
-                path = "special://logpath/kodi.log"
-                UA = 'Mozilla/5.0 (Windows NT 6.1; WOW64; rv:50.0) Gecko/20100101 Firefox/50.0'
-                # headers = {'User-Agent': UA}
-                if xbmcvfs.exists(path):
-                    # post_data = {}
-                    cUrl = 'http://slexy.org/index.php/submit'
-                    logop = xbmcvfs.File(path, 'rb')
-                    result = logop.read()
-                    logop.close()
-
-                    oRequestHandler = cRequestHandler(cUrl)
-                    oRequestHandler.setRequestType(1)
-                    oRequestHandler.addHeaderEntry('User-Agent', UA)
-                    oRequestHandler.addParameters('raw_paste', result)
-                    oRequestHandler.addParameters('author', "kodi.log")
-                    oRequestHandler.addParameters('language', "text")
-                    oRequestHandler.addParameters('permissions', 1)  # private
-                    oRequestHandler.addParameters('expire', 259200)  # 3j
-                    oRequestHandler.addParameters('submit', 'Submit+Paste')
-                    oRequestHandler.request()
-                    code = oRequestHandler.getRealUrl().replace('http://slexy.org/view/', '')
-
-                    self.ADDON.setSetting('service_log', code)
-                    self.DIALOG.VSok(self.ADDON.VSlang(30097) + '  ' + code)
-            return
-
         # activer toutes les sources
-        elif (env == 'enableSources'):
+        if (env == 'enableSources'):
             if self.DIALOG.VSyesno(self.ADDON.VSlang(30456)):
                 sitesManager = siteManager()
                 sitesManager.enableAll()
@@ -270,17 +196,17 @@ class cClear:
             return
 
         # désactiver toutes les sources
-        elif (env == 'disableSources'):
-            if self.DIALOG.VSyesno(self.ADDON.VSlang(30456)):
-                sitesManager = siteManager()
-                sitesManager.disableAll()
-                sitesManager.save()
-                self.DIALOG.VSinfo(self.ADDON.VSlang(30014))
-
+        if (env == 'disableSources' or env == 'disableSourcesSilent' ):
+            if env == 'disableSources' and not self.DIALOG.VSyesno(self.ADDON.VSlang(30456)):
+                return
+            sitesManager = siteManager()
+            sitesManager.disableAll()
+            sitesManager.save()
+            self.DIALOG.VSinfo(self.ADDON.VSlang(30014))
             return
 
         # aciver/désactiver les sources
-        elif (env == 'search'):
+        if (env == 'search'):
 
             from resources.lib.handler.pluginHandler import cPluginHandler
             valid = '[COLOR green][x][/COLOR]'
@@ -367,36 +293,7 @@ class cClear:
             del wd
             return
 
-        elif (env == 'thumb'):
-
-            if self.DIALOG.VSyesno(self.ADDON.VSlang(30098)):
-
-                text = False
-                path = "special://userdata/Thumbnails/"
-                path_DB = "special://userdata/Database"
-                try:
-                    xbmcvfs.rmdir(path, True)
-                    text = 'Clear Thumbnail Folder, Successful[CR]'
-                except:
-                    text = 'Clear Thumbnail Folder, Error[CR]'
-
-                folder, items = xbmcvfs.listdir(path_DB)
-                items.sort()
-                for sItemName in items:
-                    if "extures" in sItemName:
-                        cached_Cache = "/".join([path_DB, sItemName])
-                        try:
-                            xbmcvfs.delete(cached_Cache)
-                            text += 'Clear Thumbnail DB, Successful[CR]'
-                        except:
-                            text += 'Clear Thumbnail DB, Error[CR]'
-
-                if text:
-                    text = "%s (Important relancer Kodi)" % text
-                    self.DIALOG.VSok(text)
-            return
-
-        elif (env == 'sauv'):
+        if (env == 'sauv'):
             select = self.DIALOG.VSselect(['Import', 'Export'])
             DB = "special://home/userdata/addon_data/plugin.video.vstream/vstream.db"
             if select >= 0:
@@ -419,8 +316,71 @@ class cClear:
 
                 return
 
-        else:
+        if (env == 'testpremiumAD'):    # tester un compte premium Alldebrid
+            from resources.lib.gui.hoster import cHosterGui
+            oHoster = cHosterGui().getHoster("alldebrid")
+            oHoster.testPremium()
             return
+
+        if (env == 'addon' or env == 'cleanAll'):  # Vider le cache des métadonnées
+            if env == 'cleanAll' or self.DIALOG.VSyesno(self.ADDON.VSlang(30456)):
+                from resources.lib.tmdb import cTMDb
+                try:
+                    if cTMDb.purge_cache(log=False):
+                        if env != 'cleanAll':
+                            self.DIALOG.VSinfo(self.ADDON.VSlang(30090))
+                    else:
+                        self.DIALOG.VSerror(self.ADDON.VSlang(30091))
+                except:
+                    self.DIALOG.VSerror(self.ADDON.VSlang(30091))
+
+        if (env == 'xbmc' or env == 'cleanAll'):
+            if env == 'cleanAll' or self.DIALOG.VSyesno(self.ADDON.VSlang(30456)):
+                path = "special://temp/"
+                try:
+                    xbmcvfs.rmdir(path, True)
+                    if env != 'cleanAll':
+                        self.DIALOG.VSok(self.ADDON.VSlang(30092))
+                except:
+                    self.DIALOG.VSerror(self.ADDON.VSlang(30093))
+
+        if (env == 'fi' or env == 'cleanAll'):
+            if env == 'cleanAll' or self.DIALOG.VSyesno(self.ADDON.VSlang(30456)):
+                path = "special://temp/archive_cache/"
+                try:
+                    xbmcvfs.rmdir(path, True)
+                    if env != 'cleanAll':
+                        self.DIALOG.VSok(self.ADDON.VSlang(30095))
+                except:
+                    self.DIALOG.VSerror(self.ADDON.VSlang(30096))
+
+        if (env == 'thumb' or env == 'cleanAll'):
+
+            if env == 'cleanAll' or self.DIALOG.VSyesno(self.ADDON.VSlang(30098)):
+
+                text = False
+                path = "special://userdata/Thumbnails/"
+                path_DB = "special://userdata/Database"
+                try:
+                    xbmcvfs.rmdir(path, True)
+                    text = 'Clear Thumbnail Folder, Successful[CR]'
+                except:
+                    text = 'Clear Thumbnail Folder, Error[CR]'
+
+                folder, items = xbmcvfs.listdir(path_DB)
+                items.sort()
+                for sItemName in items:
+                    if "extures" in sItemName:
+                        cached_Cache = "/".join([path_DB, sItemName])
+                        try:
+                            xbmcvfs.delete(cached_Cache)
+                            text += 'Clear Thumbnail DB, Successful[CR]'
+                        except:
+                            text += 'Clear Thumbnail DB, Error[CR]'
+
+                text = "%s [CR][COLOR Red]IMPORTANT[/COLOR] - Redémarrer Kodi" % text
+                if env != 'cleanAll':
+                    self.DIALOG.VSok(text)
 
         return
 

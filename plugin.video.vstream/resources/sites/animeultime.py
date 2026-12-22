@@ -3,13 +3,14 @@
 # Makoto et Arias800 02/06/2019
 import re
 
+from resources.lib.comaddon import progress, addon, isMatrix, siteManager
 from resources.lib.gui.hoster import cHosterGui
 from resources.lib.gui.gui import cGui
 from resources.lib.handler.inputParameterHandler import cInputParameterHandler
 from resources.lib.handler.outputParameterHandler import cOutputParameterHandler
 from resources.lib.handler.requestHandler import cRequestHandler
 from resources.lib.parser import cParser
-from resources.lib.comaddon import addon, progress, isMatrix, siteManager
+from resources.lib.util import cUtil
 
 SITE_IDENTIFIER = 'animeultime'
 SITE_NAME = 'Anime Ultime'
@@ -19,23 +20,22 @@ URL_MAIN = siteManager().getUrlMain(SITE_IDENTIFIER)
 
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:67.0) Gecko/20100101 Firefox/67.0'
 
-URL_SEARCH_DRAMAS = (URL_MAIN + 'search-0-1+', 'showSeries')
-URL_SEARCH_ANIMS = (URL_MAIN + 'search-0-1+', 'showSeries')
+URL_SEARCH = ('search-0-1+', 'showSeries')
+URL_SEARCH_DRAMAS = ('search-drama', 'showSeries')
+URL_SEARCH_ANIMS = ('search-anime', 'showSeries')
 
 ANIM_ANIMS = (True, 'showMenuAnimes')
 ANIM_ANNEES = (True, 'ShowYearsAnimes')
 ANIM_GENRES = (True, 'ShowGenreAnimes')
 ANIM_ALPHA = (True, 'ShowAlphaAnimes')
-ANIM_VOSTFRS = (URL_MAIN + 'series-0-1/anime/0---', 'showSeries')
 
 DRAMA_DRAMAS = (True, 'showMenuDramas')
 DRAMA_ANNEES = (True, 'ShowYearsDramas')
 DRAMA_GENRES = (True, 'ShowGenreDramas')
 DRAMA_ALPHA = (True, 'ShowAlphaDramas')
-DRAMA_VOSTFRS = (URL_MAIN + 'series-0-1/drama/0---', 'showSeries')
 
 TOKUSATSU_TOKUSATSUS = (True, 'showMenuTokusatsu')
-TOKUSATSU = (URL_MAIN + 'series-0-1/tokusatsu/0---', 'showSeries')
+TOKUSATSU = ('series-0-1/tokusatsu/0---', 'showSeries')
 TOKUSATSU_ALPHA = ('true', 'ShowAlphaTokusatsu')
 
 adulteContent = addon().getSetting('contenu_adulte')
@@ -45,14 +45,11 @@ def load():
     oGui = cGui()
 
     oOutputParameterHandler = cOutputParameterHandler()
-    oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_DRAMAS[0])
-    oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche', 'search.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', ANIM_ANIMS[0])
+    oGui.addDir(SITE_IDENTIFIER, ANIM_ANIMS[1], 'Animés', 'animes.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', DRAMA_DRAMAS[0])
     oGui.addDir(SITE_IDENTIFIER, DRAMA_DRAMAS[1], 'Dramas', 'dramas.png', oOutputParameterHandler)
-
-    oOutputParameterHandler.addParameter('siteUrl', ANIM_ANIMS[0])
-    oGui.addDir(SITE_IDENTIFIER, ANIM_ANIMS[1], 'Animés', 'animes.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', TOKUSATSU_TOKUSATSUS[0])
     oGui.addDir(SITE_IDENTIFIER, TOKUSATSU_TOKUSATSUS[1], 'Tokusatsu', 'films.png', oOutputParameterHandler)
@@ -64,8 +61,8 @@ def showMenuAnimes():
     oGui = cGui()
 
     oOutputParameterHandler = cOutputParameterHandler()
-    oOutputParameterHandler.addParameter('siteUrl', ANIM_VOSTFRS[0])
-    oGui.addDir(SITE_IDENTIFIER, ANIM_VOSTFRS[1], 'Animés', 'animes.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_ANIMS[0])
+    oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche', 'search.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', ANIM_ALPHA[0])
     oGui.addDir(SITE_IDENTIFIER, ANIM_ALPHA[1], 'Animés  (Ordre alphabétique)', 'az.png', oOutputParameterHandler)
@@ -83,8 +80,8 @@ def showMenuDramas():
     oGui = cGui()
 
     oOutputParameterHandler = cOutputParameterHandler()
-    oOutputParameterHandler.addParameter('siteUrl', DRAMA_VOSTFRS[0])
-    oGui.addDir(SITE_IDENTIFIER, DRAMA_VOSTFRS[1], 'Dramas', 'dramas.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_DRAMAS[0])
+    oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche', 'search.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', DRAMA_ALPHA[0])
     oGui.addDir(SITE_IDENTIFIER, DRAMA_ALPHA[1], 'Dramas (Ordre alphabétique)', 'az.png', oOutputParameterHandler)
@@ -126,7 +123,7 @@ def loadTypelist(typemovie, typelist):
 
     list_typelist = {}
 
-    if aResult[0] is True:
+    if aResult[0]:
         for aEntry in aResult[1]:
             if aEntry[0]:
                 if aEntry[0] == typelist:
@@ -160,7 +157,7 @@ def ShowGenre(typemovie):
     list_listgenre = loadTypelist(typemovie, 'genre')
     oOutputParameterHandler = cOutputParameterHandler()
     for ilist in list_listgenre:
-        url = URL_MAIN + 'series-0-1/' + typemovie + '/-' + ilist[1] + '---'
+        url = 'series-0-1/' + typemovie + '/-' + ilist[1] + '---'
         sTitle = ilist[0].title()
         oOutputParameterHandler.addParameter('siteUrl', url)
         oGui.addDir(SITE_IDENTIFIER, 'showSeries', sTitle, 'genres.png', oOutputParameterHandler)
@@ -182,7 +179,7 @@ def ShowYears(typemovie):
     # http://www.anime-ultime.net/series-0-1/anime/--626--    2019
     oOutputParameterHandler = cOutputParameterHandler()
     for liste in reversed(list_year):
-        url = URL_MAIN + 'series-0-1/' + typemovie + '/--' + liste[1] + '--'
+        url = 'series-0-1/' + typemovie + '/--' + liste[1] + '--'
         sTitle = liste[0]
         oOutputParameterHandler.addParameter('siteUrl', url)
         oGui.addDir(SITE_IDENTIFIER, 'showSeries', sTitle, 'annees.png', oOutputParameterHandler)
@@ -202,16 +199,16 @@ def ShowAlphaTokusatsu():
     ShowAlpha('tokusatsu')
 
 
+# http://www.anime-ultime.net/series-0-1/anime/c---
 def ShowAlpha(typemovie):
     oGui = cGui()
 
     import string
-    # http://www.anime-ultime.net/series-0-1/tokusatsu/c---
     sAlpha = string.ascii_lowercase
     listalpha = list(sAlpha)
-    liste = [['#', URL_MAIN + 'series-0-1/' + typemovie + '/' + '1---']]
+    liste = [['#', 'series-0-1/' + typemovie + '/1---']]
     for alpha in listalpha:
-        liste.append([str(alpha).upper(), URL_MAIN + 'series-0-1/' + typemovie + '/' + alpha + '---'])
+        liste.append([str(alpha).upper(), 'series-0-1/' + typemovie + '/' + alpha + '---'])
 
     oOutputParameterHandler = cOutputParameterHandler()
     for sTitle, sUrl in liste:
@@ -227,7 +224,7 @@ def showSearch():
     sUrl = oInputParameterHandler.getValue('siteUrl')
 
     sSearchText = oGui.showKeyBoard()
-    if sSearchText != False:
+    if sSearchText:
         sUrl = sUrl + sSearchText
         showSeries(sUrl)
         oGui.setEndOfDirectory()
@@ -236,25 +233,37 @@ def showSearch():
 
 def showSeries(sSearch=''):
     oGui = cGui()
+    oParser = cParser()
+
+    bAnime = bDrama = False
     if sSearch:
-        sUrl = sSearch.replace(' ', '+').replace('%20', '+')
+        oUtil = cUtil()
+        bAnime = URL_SEARCH_ANIMS[0] in sSearch
+        bDrama = URL_SEARCH_DRAMAS[0] in sSearch
+        sSearchText = sSearch.replace(URL_SEARCH_DRAMAS[0], '')
+        sSearchText = sSearchText.replace(URL_SEARCH_ANIMS[0], '')
+        sSearchText = oUtil.CleanName(sSearchText)
+        sUrl = URL_MAIN + URL_SEARCH[0] + sSearchText.replace(' ', '+').replace('%20', '+')
     else:
         oInputParameterHandler = cInputParameterHandler()
-        sUrl = oInputParameterHandler.getValue('siteUrl')
+        sUrl = URL_MAIN + oInputParameterHandler.getValue('siteUrl')
 
     oRequestHandler = cRequestHandler(sUrl)
     sHtmlContent = oRequestHandler.request()
 
-    oParser = cParser()
-    if sSearch:
-        sPattern = '<td class=".+?<a href="([^"]+)".+?<img src=.+?img=([^>]+)/>.+?onMouseOut.+?>(.+?)</a>'
-    else:
-        sPattern = '<td class=".+?<a href="([^"]+)".+?<img src=([^>]+)\/>.+?alt="([^"]+).+?<td class'
+    if sSearch:     # la résultats qui correspondent au type recherché
+        sPattern = '<th width="80%">' + ('anime' if bAnime else 'drama')
+        sHtmlContent = oParser.abParse(sHtmlContent, sPattern, ' </table>')
+        sPattern = '<td class=".+?<a href="([^"]+)".+?<img src=.+?img=([^>]+)\/>.+?onMouseOut.+?>(.+?)<\/a>.+?<td class="" align="center">([^<]+)<'
+    else:           # certaines pages ont le contenu en double
+        sPattern = '<div id="principal">'
+        sHtmlContent = oParser.abParse(sHtmlContent, sPattern, sPattern)
+        sPattern = '<td class=".+?<a href="([^"]+)".+?<img src=([^>]+)\/>.+?alt="([^"]+).+?align="center">([^<]+)<'
 
     aResult = oParser.parse(sHtmlContent, sPattern)
 
     # Si il y a qu'un seule resultat alors le site fait une redirection.
-    if aResult[0] is False:
+    if not aResult[0]:
         oOutputParameterHandler = cOutputParameterHandler()
         if sSearch and "sultats anime" not in sHtmlContent:
             sTitle = ''
@@ -269,7 +278,7 @@ def showSeries(sSearch=''):
                 # Enleve le contenu pour adultes.
                 if 'Public Averti' in sTitle or 'Interdit' in sTitle:
                     if adulteContent == "false":
-                        oGui.addText(SITE_IDENTIFIER, '[COLOR red]Contenu pour adultes désactiver dans les paramètres[/COLOR]')
+                        oGui.addText(SITE_IDENTIFIER, '[COLOR red]Contenu pour adultes désactivé[/COLOR]')
                         return
 
                 oOutputParameterHandler.addParameter('siteUrl', sUrl2)
@@ -279,60 +288,63 @@ def showSeries(sSearch=''):
                 if '/anime/' in sUrl:
                     oGui.addAnime(SITE_IDENTIFIER, 'showEpisode', sTitle, '', sThumb, '', oOutputParameterHandler)
                 else:
-                    oGui.addTV(SITE_IDENTIFIER, 'showEpisode', sTitle, '', sThumb, '', oOutputParameterHandler)
+                    oGui.addDrama(SITE_IDENTIFIER, 'showEpisode', sTitle, '', sThumb, '', oOutputParameterHandler)
 
             else:
                 oGui.addText(SITE_IDENTIFIER)
         else:
             oGui.addText(SITE_IDENTIFIER)
 
-    if aResult[0] is True:
+    if aResult[0]:
+        oOutputParameterHandler = cOutputParameterHandler()
+
         total = len(aResult[1])
         progress_ = progress().VScreate(SITE_NAME, large=True)
-        oOutputParameterHandler = cOutputParameterHandler()
+        
         for aEntry in aResult[1]:
             progress_.VSupdate(progress_, total)
             if progress_.iscanceled():
                 break
-
+            
+            sTitle = aEntry[2]
             if sSearch:
                 # Enleve les balise.
                 try:
-                    sTitle = re.sub('<.*?>', '', aEntry[2])
-                except:
-                    sTitle = aEntry[2]
-
-                # Le décodage n'est pas utile sous Python 3
-                try:
-                    sTitle = sTitle.decode('iso-8859-1').encode('utf8')
+                    sTitle = re.sub('<.*?>', '', sTitle)
                 except:
                     pass
 
-                sUrl2 = URL_MAIN + aEntry[0]
-                sThumb = URL_MAIN + aEntry[1]
-            else:
-                sTitle = aEntry[2]
-                try:
-                    sTitle = sTitle.decode('iso-8859-1').encode('utf8')
-                except:
-                    pass
+            try:
+                sTitle = sTitle.decode('iso-8859-1').encode('utf8')
+            except:
+                pass
 
-                sUrl2 = URL_MAIN + aEntry[0]
-                sThumb = aEntry[1]
+            sUrl2 = aEntry[0]
+            sThumb = aEntry[1]
 
-                if adulteContent == "false":
-                    # Enleve le contenu pour adulte.
-                    if 'Public Averti' in sTitle or 'Interdit' in sTitle:
-                        continue
+            if adulteContent == "false":
+                # Enleve le contenu pour adulte.
+                if 'Public Averti' in sTitle or 'Interdit' in sTitle:
+                    continue
+
+            # Filtre de recherche
+            if sSearch:
+                if not oUtil.CheckOccurence(sSearchText, sTitle):
+                    continue
+
+            sType = aEntry[3].strip()
+            sTitle += ' [%s]' % sType
 
             oOutputParameterHandler.addParameter('siteUrl', sUrl2)
             oOutputParameterHandler.addParameter('sMovieTitle', sTitle)
             oOutputParameterHandler.addParameter('sThumb', sThumb)
 
-            if '/anime/' in sUrl:
+            if sType == 'Film':
+                oGui.addMovie(SITE_IDENTIFIER, 'showEpisode', sTitle, '', sThumb, '', oOutputParameterHandler)
+            elif bAnime or '/anime/' in sUrl:
                 oGui.addAnime(SITE_IDENTIFIER, 'showEpisode', sTitle, '', sThumb, '', oOutputParameterHandler)
             else:
-                oGui.addTV(SITE_IDENTIFIER, 'showEpisode', sTitle, '', sThumb, '', oOutputParameterHandler)
+                oGui.addDrama(SITE_IDENTIFIER, 'showEpisode', sTitle, '', sThumb, '', oOutputParameterHandler)
 
         progress_.VSclose(progress_)
 
@@ -343,8 +355,9 @@ def showSeries(sSearch=''):
 def showEpisode():
     oGui = cGui()
     oInputParameterHandler = cInputParameterHandler()
-    sUrl = oInputParameterHandler.getValue('siteUrl')
+    sUrl = URL_MAIN + oInputParameterHandler.getValue('siteUrl')
     sThumb = oInputParameterHandler.getValue('sThumb')
+    sMovieTitle = oInputParameterHandler.getValue('sMovieTitle')
 
     oRequestHandler = cRequestHandler(sUrl)
     sHtmlContent = oRequestHandler.request()
@@ -371,30 +384,40 @@ def showEpisode():
     sPattern = '<tr.+?align="left">.+?align="left">([^"]+)</td>.+?nowrap>+?<.+?</td>.+?<.+?/td>.+?<.+?<a href="([^"]+)'
     aResult = oParser.parse(sHtmlContent, sPattern)
 
-    if aResult[0] is True:
-        total = len(aResult[1])
-        progress_ = progress().VScreate(SITE_NAME)
-
+    if aResult[0]:
         oOutputParameterHandler = cOutputParameterHandler()
+        links = set()
         for aEntry in aResult[1]:
-            progress_.VSupdate(progress_, total)
-            if progress_.iscanceled():
-                break
 
-            sTitle = aEntry[0].replace('FHD', '').replace('vostfr', '').replace('HD', '').replace('HQ', '')
+            sUrl2 = aEntry[1]
+            if sUrl2 in links:
+                continue
+            links.add(sUrl2)
+            
+            sTitle = aEntry[0]
             try:
                 sTitle = sTitle.decode('iso-8859-1').encode('utf8')
             except:
                 pass
 
-            sUrl2 = URL_MAIN + aEntry[1]
+            sLang = ''
+            if ' vostfr' in sTitle:
+                sLang = 'VOSTFR'
+            if ' vf' in sTitle:
+                sLang = 'VF'
+            sTitle = aEntry[0].replace('[', '').replace(']', '').replace('FHD', '').replace('vostfr', '').replace('vf', '').replace('HD', '').replace('HQ', '').strip()
+            if '(saison' in sTitle: 
+                sTitle = sTitle.replace('(', '').replace(')', '')
+            sEpisode = sTitle.split(' ')[-1]
+            sTitle = sTitle.replace(sEpisode, ' Episode ' + sEpisode).strip()
+            sDisplayTtitle = sTitle + ' [' + sLang + ']'
+                
 
             oOutputParameterHandler.addParameter('siteUrl', sUrl2)
             oOutputParameterHandler.addParameter('sMovieTitle', sTitle)
             oOutputParameterHandler.addParameter('sThumb', sThumb)
-            oGui.addEpisode(SITE_IDENTIFIER, 'showHosters', sTitle, '', sThumb, sDesc, oOutputParameterHandler)
-
-        progress_.VSclose(progress_)
+            oOutputParameterHandler.addParameter('sLang', sLang)
+            oGui.addEpisode(SITE_IDENTIFIER, 'showHosters', sDisplayTtitle, '', sThumb, sDesc, oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -403,28 +426,35 @@ def showHosters():
     oGui = cGui()
     oParser = cParser()
     oInputParameterHandler = cInputParameterHandler()
-    sUrl = oInputParameterHandler.getValue('siteUrl')
+    sUrl = URL_MAIN + oInputParameterHandler.getValue('siteUrl')
     sMovieTitle = oInputParameterHandler.getValue('sMovieTitle')
     sThumb = oInputParameterHandler.getValue('sThumb')
 
-    ids = sUrl.split('/')[4]
-    oRequestHandler = cRequestHandler('https://v5.anime-ultime.net/VideoPlayer.html')
-    oRequestHandler.setRequestType(1)
-    oRequestHandler.addHeaderEntry('User-Agent', UA)
-    oRequestHandler.addParameters('idfile', ids)
+    oRequestHandler = cRequestHandler(sUrl)
     sHtmlContent = oRequestHandler.request()
 
-    sPattern = '"([0-9p]+)".+?url":"(.+?)"'
+    sPattern = 'id="stream">Streaming <span itemprop="name">([^<]+)<.+?thumbnailUrl" content="([^\"]+)".+?contentURL" content="([^\"]+)"'
     aResult = oParser.parse(sHtmlContent, sPattern)
 
-    if aResult[0] is True:
+    if aResult[0]:
+        urls = set()
         for aEntry in aResult[1]:
-
-            sTitle = ('%s [%s]') % (sMovieTitle, aEntry[0])
-            sHosterUrl = aEntry[1].replace('\\/', '/')
-            oHoster = cHosterGui().checkHoster('mp4')
-
-            if oHoster != False:
+            sTitle = aEntry[0].strip()
+            if ' vostfr' in sTitle:
+                sLang = 'VOSTFR'
+            if ' vf' in sTitle:
+                sLang = 'VF'
+            sTitle = ('%s - [%s]') % (sMovieTitle, sLang)
+            
+            sThumb = aEntry[1]
+            sHosterUrl = aEntry[2]
+            
+            if sHosterUrl in urls:
+                continue            # trier les liens en doublon
+            urls.add(sHosterUrl)
+            
+            oHoster = cHosterGui().checkHoster(sHosterUrl)
+            if oHoster:
                 oHoster.setDisplayName(sTitle)
                 oHoster.setFileName(sTitle)
                 cHosterGui().showHoster(oGui, oHoster, sHosterUrl, sThumb)

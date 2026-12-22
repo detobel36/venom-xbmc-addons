@@ -2,8 +2,6 @@
 # vStream https://github.com/Kodi-vStream/venom-xbmc-addons
 
 import re
-import unicodedata
-import requests
 import xbmc
 
 from resources.lib.gui.hoster import cHosterGui
@@ -12,10 +10,10 @@ from resources.lib.handler.inputParameterHandler import cInputParameterHandler
 from resources.lib.handler.outputParameterHandler import cOutputParameterHandler
 from resources.lib.handler.requestHandler import cRequestHandler
 from resources.lib.parser import cParser
-from resources.lib.comaddon import dialog, siteManager
+from resources.lib.comaddon import siteManager
 from resources.lib.util import Quote
 
-UA = 'Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/83.0.4103.116 Safari/537.36'
+UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36'
 
 SITE_IDENTIFIER = 'buzzmonclick_com'
 SITE_NAME = 'BuzzMonClick'
@@ -27,11 +25,9 @@ REPLAYTV_NEWS = (URL_MAIN, 'showMovies')
 REPLAYTV_REPLAYTV = ('http://', 'load')
 REPLAYTV_GENRES = (True, 'showGenres')
 
-DOC_DOCS = ('http://', 'load')
-DOC_NEWS = (URL_MAIN + 'documentaires/', 'showMovies')
-
 URL_SEARCH = ('https://buzzmonclick.net/?s=', 'showMovies')
 URL_SEARCH_MISC = (URL_SEARCH[0], 'showMovies')
+URL_SEARCH_REPLAY = (URL_SEARCH[0], 'showMovies')
 FUNCTION_SEARCH = 'showMovies'
 
 
@@ -42,17 +38,11 @@ def load():
     oOutputParameterHandler.addParameter('siteUrl', 'http://venom/')
     oGui.addDir(SITE_IDENTIFIER, 'showMoviesSearch', 'Recherche', 'search.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', DOC_NEWS[0])
-    oGui.addDir(SITE_IDENTIFIER, DOC_NEWS[1], 'Documentaires', 'doc.png', oOutputParameterHandler)
-
     oOutputParameterHandler.addParameter('siteUrl', REPLAYTV_NEWS[0])
     oGui.addDir(SITE_IDENTIFIER, REPLAYTV_NEWS[1], 'Replay TV', 'replay.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', URL_MAIN + 'divertissement/')
     oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Divertissement', 'doc.png', oOutputParameterHandler)
-
-    oOutputParameterHandler.addParameter('siteUrl', URL_MAIN + 'infos-magazine/')
-    oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Infos/Magazines', 'doc.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', URL_MAIN + 'tele-realite/')
     oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Télé-Réalité', 'tv.png', oOutputParameterHandler)
@@ -63,7 +53,7 @@ def load():
 def showMoviesSearch():
     oGui = cGui()
     sSearchText = oGui.showKeyBoard()
-    if sSearchText != False:
+    if sSearchText:
         sUrl = URL_SEARCH[0] + sSearchText.replace(' ', '+')
         showMovies(sUrl)
         oGui.setEndOfDirectory()
@@ -79,7 +69,7 @@ def showGenres():
     oOutputParameterHandler = cOutputParameterHandler()
     for sTitle, sUrl in liste:
         oOutputParameterHandler.addParameter('siteUrl', URL_MAIN + sUrl + '/')
-        oGui.addDir(SITE_IDENTIFIER, 'showMovies', sTitle, 'genres.png', oOutputParameterHandler)
+        oGui.addGenre(SITE_IDENTIFIER, 'showMovies', sTitle, oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -95,31 +85,24 @@ def showMovies(sSearch=''):
     oRequestHandler = cRequestHandler(sUrl)
     sHtmlContent = oRequestHandler.request()
 
-    sPattern = '<div id="post-[0-9]+".+?<a class="clip-link.+?title="([^"]+)" href="([^"]+).+?img src="([^"]+)'
+    sPattern = '<div id="post-[0-9]+".+?href="([^"]+).+?img src="([^"]+)" alt="([^"]+)" \/'
     oParser = cParser()
     aResult = oParser.parse(sHtmlContent, sPattern)
 
-    if aResult[0] is False:
+    if not aResult[0]:
         oGui.addText(SITE_IDENTIFIER)
 
-    if aResult[0] is True:
+    if aResult[0]:
         oOutputParameterHandler = cOutputParameterHandler()
         for aEntry in aResult[1]:
-
-            try:
-                sTitle = unicode(aEntry[0], 'utf-8')  # converti en unicode
-                sTitle = unicodedata.normalize('NFD', sTitle).encode('ascii', 'ignore')  # vire accent
-                # sTitle = unescape(str(sTitle))
-                sTitle = sTitle.encode("utf-8")
-            except NameError:
-                sTitle = aEntry[0]
+            sUrl = aEntry[0]
+            sThumb = aEntry[1]
+            sTitle = aEntry[2]
 
             # mise en page
             sTitle = sTitle.replace('Permalien pour', '').replace('&prime;', '\'')
             sTitle = re.sub('(?:,)* (?:Replay |Video )*du ([0-9]+ [a-zA-z]+ [0-9]+)', ' (\\1)', sTitle)
-            sTitle = re.sub(', (?:Replay|Video)$', '', sTitle)
-            sUrl = aEntry[1]
-            sThumb = aEntry[2]
+            sTitle = re.sub(', (?:Replay|Video|Vidéo|vidéo)', '', sTitle)
 
             oOutputParameterHandler.addParameter('siteUrl', sUrl)
             oOutputParameterHandler.addParameter('sMovieTitle', sTitle)
@@ -127,22 +110,22 @@ def showMovies(sSearch=''):
 
             oGui.addMisc(SITE_IDENTIFIER, 'showLinks', sTitle, 'doc.png', sThumb, '', oOutputParameterHandler)
 
+    if not sSearch:
         sNextPage = __checkForNextPage(sHtmlContent)
-        if sNextPage != False:
+        if sNextPage:
             oOutputParameterHandler = cOutputParameterHandler()
             oOutputParameterHandler.addParameter('siteUrl', sNextPage)
             sNumPage = re.search('/page/([0-9]+)', sNextPage).group(1)
             oGui.addNext(SITE_IDENTIFIER, 'showMovies', 'Page ' + sNumPage, oOutputParameterHandler)
 
-    if not sSearch:
         oGui.setEndOfDirectory()
 
 
 def __checkForNextPage(sHtmlContent):
-    sPattern = 'class="nextpostslink" rel="next" href="([^"]+)"'
+    sPattern = 'class="nextpostslink" rel="next".+?href="([^"]+)"'
     oParser = cParser()
     aResult = oParser.parse(sHtmlContent, sPattern)
-    if aResult[0] is True:
+    if aResult[0]:
         return aResult[1][0]
 
     return False
@@ -161,10 +144,15 @@ def showLinks():
     sHtmlContent = oRequestHandler.request()
 
     oParser = cParser()
-    sPattern = '(?:href=|src=)"([^"]+)".+?>(?:([^<]+)|)'
-    aResult = oParser.parse(cutLink(sHtmlContent), sPattern)
+    sHtmlContent = oParser.abParse(sHtmlContent, '#555555;', 'section-box')
+    sPattern = "(?:href=|src=)\"([^\"]+)\".+?value=\'([^\']+)\'"
+    aResult = oParser.parse(sHtmlContent, sPattern)
 
-    if aResult[0] is True:
+    if not aResult[0]:
+        sPattern = 'wp-block-button.+?(?:href=|src=)"([^"]+)".+?>(?:([^<]+)|)'
+        aResult = oParser.parse(sHtmlContent, sPattern)
+        
+    if aResult[0]:
         oOutputParameterHandler = cOutputParameterHandler()
         for aEntry in aResult[1]:
 
@@ -172,7 +160,7 @@ def showLinks():
             if sHost == "":
                 sHost = aEntry[0].split('/')[2].split('.')[0]
 
-            sUrl = aEntry[0]
+            sUrl = aEntry[0].replace('http:', 'https:')
             sTitle = ('%s [COLOR coral]%s[/COLOR]') % (sMovieTitle, sHost)
 
             oOutputParameterHandler.addParameter('siteUrl', sUrl)
@@ -186,27 +174,96 @@ def showLinks():
 
 def showHosters():
     oGui = cGui()
+    oParser = cParser()
     oInputParameterHandler = cInputParameterHandler()
     sUrl = oInputParameterHandler.getValue('siteUrl')
     sMovieTitle = oInputParameterHandler.getValue('sMovieTitle')
     sThumb = oInputParameterHandler.getValue('sThumb')
+    oHoster = None
 
-    if 'forum-tv' in sUrl:
-        dialog().VSinfo('Décodage en cours', "Patientez", 5)
-        s = requests.Session()
+    if 'generated' in sUrl:
+        oRequestHandler = cRequestHandler(sUrl)
+        sHtmlContent = oRequestHandler.request()
+        sPattern = 'window.location.href = "([^"]+)"'
+        aResult = oParser.parse(sHtmlContent, sPattern)
+        if aResult[0]:
+            sRedirectUrl = aResult[1][0].strip()
+            # Relancer le processus avec la nouvelle URL pour passer par le bon traitement
+            oOutputParameterHandler = cOutputParameterHandler()
+            oOutputParameterHandler.addParameter('siteUrl', sRedirectUrl)
+            oOutputParameterHandler.addParameter('sMovieTitle', sMovieTitle)
+            oOutputParameterHandler.addParameter('sThumb', sThumb)
+            oGui.addLink(SITE_IDENTIFIER, 'showHosters', sMovieTitle, sThumb, '', oOutputParameterHandler)
+            oGui.setEndOfDirectory()
+            return
 
-        response = s.get(sUrl, headers={'User-Agent': UA})
-        sHtmlContent = str(response.content)
-        cookie_string = "; ".join([str(x) + "=" + str(y) for x, y in s.cookies.items()])
+    elif 'dood.forum-tv.org' in sUrl:
+        showDoodHosters(sMovieTitle, sUrl)
 
-        oParser = cParser()
+    elif 'forum-tv' in sUrl:
+        try:
+            oRequestHandler = cRequestHandler(sUrl)
+            oRequestHandler.addHeaderEntry('User-Agent', UA)
+            oRequestHandler.addHeaderEntry('Accept', 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8')
+            oRequestHandler.addHeaderEntry('Accept-Language', 'fr-FR,fr;q=0.9')
+            sHtmlContent = oRequestHandler.request()
+            cookie = oRequestHandler.GetCookies()
+            
+            # Nouveau système: URL encodée en base64 dans des variables JS
+            if 'Lien Sécurisé' in sHtmlContent or 'f_e614ca' in sHtmlContent:
+                import base64
+                
+                # Extraire les variables base64
+                sPattern = 'var (\w+) = "([A-Za-z0-9+/=]+)"'
+                aResult = oParser.parse(sHtmlContent, sPattern)
+                
+                if aResult[0] and len(aResult[1]) >= 3:
+                    decoded_parts = []
+                    for var_name, b64_str in aResult[1][:3]:
+                        try:
+                            decoded = base64.b64decode(b64_str).decode('utf-8')
+                            decoded_parts.append(decoded)
+                        except:
+                            pass
+                    
+                    if decoded_parts:
+                        # Concaténer et inverser
+                        combined = ''.join(decoded_parts)
+                        final_url = combined[::-1]  # Inverser la chaîne
+                        
+                        oHoster = cHosterGui().checkHoster(final_url)
+                        if oHoster:
+                            oHoster.setDisplayName(sMovieTitle)
+                            oHoster.setFileName(sMovieTitle)
+                            cHosterGui().showHoster(oGui, oHoster, final_url, sThumb)
+                        else:
+                            oGui.addText(SITE_IDENTIFIER, '[COLOR red]Hoster non supporté[/COLOR]')
+                        oGui.setEndOfDirectory()
+                        return
+        except Exception as e:
+            oGui.addText(SITE_IDENTIFIER, '[COLOR red]Erreur lors du chargement[/COLOR]')
+            oGui.setEndOfDirectory()
+            return
+
         sPattern = '<input type="hidden".+?value="([^"]+)"'
         aResult = oParser.parse(sHtmlContent, sPattern)
 
-        if aResult[0] is True:
+        if aResult[0]:
+            data = "_method=" + aResult[1][0] + "&_csrfToken=" + aResult[1][1] + "&action=" + Quote(aResult[1][2]) + "&page=" + Quote(aResult[1][3])
+            data += "&_Token%5Bfields%5D=" + Quote(aResult[1][4]) + "&_Token%5Bunlocked%5D=" + Quote(aResult[1][5])
+            oRequestHandler = cRequestHandler(sUrl)
+            oRequestHandler.setRequestType(1)
+            oRequestHandler.addHeaderEntry('Referer', sUrl)
+            oRequestHandler.addHeaderEntry('Accept', 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7')
+            oRequestHandler.addHeaderEntry('User-Agent', UA)
+            oRequestHandler.addHeaderEntry('Content-Type', 'application/x-www-form-urlencoded')
+            oRequestHandler.addHeaderEntry('Cookie', cookie)
+            oRequestHandler.addParametersLine(data)
+            sHtmlContent = oRequestHandler.request()
+
+            aResult = oParser.parse(sHtmlContent, sPattern)
             data = "_method=" + aResult[1][0] + "&_csrfToken=" + aResult[1][1] + "&ad_form_data=" + Quote(aResult[1][2])
             data += "&_Token%5Bfields%5D=" + Quote(aResult[1][3]) + "&_Token%5Bunlocked%5D=" + Quote(aResult[1][4])
-            # Obligatoire pour validé les cookies.
             xbmc.sleep(6000)
             oRequestHandler = cRequestHandler('https://forum-tv.org/adslinkme/links/go')
             oRequestHandler.setRequestType(1)
@@ -216,34 +273,64 @@ def showHosters():
             oRequestHandler.addHeaderEntry('Content-Length', len(data))
             oRequestHandler.addHeaderEntry('Content-Type', "application/x-www-form-urlencoded; charset=UTF-8")
             oRequestHandler.addHeaderEntry('X-Requested-With', 'XMLHttpRequest')
-            oRequestHandler.addHeaderEntry('Cookie', cookie_string)
+            oRequestHandler.addHeaderEntry('Cookie', cookie)
             oRequestHandler.addParametersLine(data)
             sHtmlContent = oRequestHandler.request()
 
             sPattern = 'url":"([^"]+)"'
             aResult = oParser.parse(sHtmlContent, sPattern)
-            if aResult[0] is True:
+            if aResult[0]:
                 sHosterUrl = aResult[1][0]
-                oHoster = cHosterGui().checkHoster(sHosterUrl)
-                if oHoster != False:
-                    oHoster.setDisplayName(sMovieTitle)
-                    oHoster.setFileName(sMovieTitle)
-                    cHosterGui().showHoster(oGui, oHoster, sHosterUrl, sThumb)
+                oHoster = None
+                
+                if 'replay.forum-tv.org' in sHosterUrl:
+                    oRequestHandler = cRequestHandler(sHosterUrl)
+                    sHtmlContent = oRequestHandler.request()
+                    sPattern = 'iframe.+?src="([^"]+)'
+                    oParser = cParser()
+                    aResult = oParser.parse(sHtmlContent, sPattern)
+                    if aResult[0]:
+                        sHosterUrl = aResult[1][0]
+                    oHoster = cHosterGui().checkHoster(sHosterUrl)
+
+                elif 'dood.forum-tv.org' in sHosterUrl:
+                    showDoodHosters(sMovieTitle, sHosterUrl)
+                else:
+                    oHoster = cHosterGui().checkHoster(sHosterUrl)
+
     else:
         sHosterUrl = sUrl
         oHoster = cHosterGui().checkHoster(sHosterUrl)
-        if oHoster != False:
-            oHoster.setDisplayName(sMovieTitle)
-            oHoster.setFileName(sMovieTitle)
-            cHosterGui().showHoster(oGui, oHoster, sHosterUrl, sThumb)
+
+    if oHoster:
+        oHoster.setDisplayName(sMovieTitle)
+        oHoster.setFileName(sMovieTitle)
+        cHosterGui().showHoster(oGui, oHoster, sHosterUrl, sThumb)
 
     oGui.setEndOfDirectory()
+    
 
-
-def cutLink(sHtmlContent):
+def showDoodHosters(sMovieTitle, sUrl):
+    oGui = cGui()
+    oRequestHandler = cRequestHandler(sUrl)
+    sHtmlContent = oRequestHandler.request()
+    sPattern = '<a href="([^"]+)".+?value=\'([^\']+)'
     oParser = cParser()
-    sPattern = '">Lecteurs Disponibles :</span></h3>(.+?)<div id="extras">'
     aResult = oParser.parse(sHtmlContent, sPattern)
+    if aResult[0]:
+        oOutputParameterHandler = cOutputParameterHandler()
+        for aEntry in aResult[1]:
+            sUrl = aEntry[0]
+            sHost = aEntry[1]
+            oHoster = cHosterGui().checkHoster(sHost)
+            if not oHoster:
+                continue
+            
+            sTitle = ('%s [COLOR coral]%s[/COLOR]') % (sMovieTitle, sHost)
 
-    if aResult[0] is True:
-        return aResult[1][0]
+            oOutputParameterHandler.addParameter('siteUrl', sUrl)
+            oOutputParameterHandler.addParameter('sMovieTitle', sMovieTitle)
+
+            oGui.addLink(SITE_IDENTIFIER, 'showHosters', sTitle, '', sMovieTitle, oOutputParameterHandler)
+
+    oGui.setEndOfDirectory()

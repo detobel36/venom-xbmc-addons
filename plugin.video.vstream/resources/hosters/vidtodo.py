@@ -1,18 +1,18 @@
-#coding: utf-8
-#Vstream https://github.com/Kodi-vStream/venom-xbmc-addons
-#http://vidtodo.com/embed-xxx.html
-#http://vidtodo.com/xxx
-#http://vidtodo.com/xxx.html
-#com,me
+# coding: utf-8
+# vStream https://github.com/Kodi-vStream/venom-xbmc-addons
+# http://vidtodo.com/embed-xxx.html
+# http://vidtodo.com/xxx
+# http://vidtodo.com/xxx.html
+# com, me
+
 import re
 
 from resources.lib.handler.requestHandler import cRequestHandler
 from resources.lib.parser import cParser
 from resources.hosters.hoster import iHoster
 from resources.lib.packer import cPacker
-#from resources.lib.comaddon import VSlog
-
 UA = 'Mozilla/5.0 (Windows NT 6.1; WOW64; rv:69.0) Gecko/20100101 Firefox/69.0'
+
 
 class cHoster(iHoster):
 
@@ -20,19 +20,17 @@ class cHoster(iHoster):
         iHoster.__init__(self, 'vidtodo', 'VidToDo')
 
     def setUrl(self, url):
-        self._url = str(url)
-        if 'embed-' in self._url:
-            self._url = self._url.replace('embed-','')
-#        if not 'embed-' in self._url:
-#            self._url = self._url.rsplit('/', 1)[0] + '/embed-' + self._url.rsplit('/', 1)[1]
+        if 'embed-' in url:
+            url = url.replace('embed-', '')
+        if not url.startswith('https'):
+            url = url.replace('http', 'https')
+        if not url.endswith('.html'):
+            url = url + '.html'
 
-        if not self._url.startswith('https'):
-            self._url = self._url.replace('http', 'https')
+        super(cHoster, self).setUrl(url)
 
-        if not self._url.endswith('.html'):
-            self._url = self._url + '.html'
-
-    def extractSmil(self,smil):
+    
+    def extractSmil(self, smil):
         oRequest = cRequestHandler(smil)
         oRequest.addParameters('referer', self._url)
         sHtmlContent = oRequest.request()
@@ -68,7 +66,7 @@ class cHoster(iHoster):
                     sPattern = 'src:"([^"]+.mp4)"'
                     aResult = oParser.parse(sHtmlContent, sPattern)
                     if aResult[0] is True:
-                        api_call = aResult[1][0] #.decode('rot13')
+                        api_call = aResult[1][0]  # .decode('rot13')
 
         if api_call:
             return True, api_call

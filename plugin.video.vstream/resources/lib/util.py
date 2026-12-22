@@ -2,21 +2,30 @@
 # https://github.com/Kodi-vStream/venom-xbmc-addons
 from resources.lib.comaddon import isMatrix
 
-try:
+try:        # python 2
     import htmlentitydefs
     import urllib
-except ImportError:
+    import urlparse
+except ImportError:     # python 3
     import html.entities as htmlentitydefs
     import urllib.parse as urllib
+    urlparse = urllib
 
 import unicodedata
 import re
 import string
+import calendar
+import time
+from datetime import datetime
+
+# permet d'ajuster l'heure affichée pour la diffusion du direct
+HEURE_HIVER = True
+
 
 
 # function util n'utilise pas xbmc, xbmcgui, xbmcaddon ect...
 class cUtil:
-    # reste a transformer la class en fonction distante.
+
     def CheckOrd(self, label):
         count = 0
         try:
@@ -36,6 +45,7 @@ class cUtil:
     # percent : pourcentage de concordance, 75% = il faut au moins 3 mots sur 4
     # retourne True si pourcentage atteint
     def CheckOccurence(self, str1, str2, percent=75):
+        str1 = self.CleanName(str1)
         str2 = self.CleanName(str2)
         nbOccurence = nbWord = 0
         list2 = str2.split(' ')   # Comparaison mot à mot
@@ -66,62 +76,109 @@ class cUtil:
 
         return str(iMinutes) + ':' + str(iSeconds)
 
+    def timestampToLocal(self, value):
+        value = value.rstrip('Z')
+        parsed = time.strptime(value, '%Y-%m-%dT%H:%M:%S')
+        return datetime.fromtimestamp(calendar.timegm(parsed))
+
+    def formatUTF8(self, text):
+        # test si nécessaire de convertir
+        n2 = re.sub('[^a-zA-Z0-9 ]', '', text)
+        if n2 != text:
+            bMatrix = isMatrix()
+            if not bMatrix:
+                try:
+                    # converti en unicode pour aider aux convertions
+                    text = text.decode('utf8', 'ignore')    
+                except Exception as e:
+                    pass
+                
+            try:
+                text = unicodedata.normalize('NFD', text).encode('ascii', 'ignore')
+            except Exception as e:
+                pass
+            
+            if bMatrix:
+                try:
+                    text = text.decode('utf8', 'ignore')
+                except Exception as e:
+                    pass
+        return text
+
+    def ASCIIDecode(self, string):
+        i = 0
+        l = len(string)
+        ret = ''
+        while i < l:
+            c = string[i]
+            if string[i:(i + 2)] == '\\x':
+                c = chr(int(string[(i + 2):(i + 4)], 16))
+                i += 3
+            if string[i:(i+2)] == '\\u':
+                c = chr(int(string[(i + 2):(i + 6)], 16))
+                i += 5
+            ret = ret + c
+            i += 1
+    
+        return ret
+    
     def unescape(self, text):
+        # determine si conversion en unicode nécessaire        
+        isStr = isinstance(text, str)
+
         def fixup(m):
             text = m.group(0)
             if text[:2] == '&#':
                 # character reference
-                try:
-                    if text[:3] == '&#x':
-                        return unichr(int(text[3:-1], 16))
-                    else:
-                        return unichr(int(text[2:-1]))
-                except ValueError:
-                    pass
-                except NameError:
+                if isStr:
                     if text[:3] == '&#x':
                         return chr(int(text[3:-1], 16))
                     else:
                         return chr(int(text[2:-1]))
+                else:
+                    if text[:3] == '&#x':
+                        return unichr(int(text[3:-1], 16))
+                    else:
+                        return unichr(int(text[2:-1]))
             else:
                 # named entity
-                try:
-                    text = unichr(htmlentitydefs.name2codepoint[text[1:-1]])
-                except KeyError:
-                    pass
-                except NameError:
+                if isStr:
                     text = chr(htmlentitydefs.name2codepoint[text[1:-1]])
+                else:
+                    text = unichr(htmlentitydefs.name2codepoint[text[1:-1]])
 
             return text  # leave as is
+
         return re.sub('&#?\w+;', fixup, text)
 
     def titleWatched(self, title):
-        if not isMatrix():
-            if isinstance(title, str):
-                # Must be encoded in UTF-8
-                try:
-                    title = title.decode('utf8')
-                except AttributeError:
-                    pass
 
-            title = unicodedata.normalize('NFKD', title).encode('ascii', 'ignore')
+        if isMatrix():
+            title = title.replace('²', ' 2').replace('³', ' 3').replace('⁴', ' 4')
+
+        title = self.formatUTF8(title)
 
         # cherche la saison et episode puis les balises [color]titre[/color]
         # title, saison = self.getSaisonTitre(title)
         # title, episode = self.getEpisodeTitre(title)
         # supprimer les balises
-        title = re.sub(r'\[.*\]|\(.*\)', r'', str(title))
-        title = title.replace('VF', '').replace('VOSTFR', '').replace('FR', '')
+
+        title = title.replace('[', '').replace(']', '')
+#        title = re.sub(r'\[.*\]|\(.*\)', r'', str(title))
+        title = title.replace('VF', '').replace('VOSTFR', '')
+        title = re.sub('(\W|_|^)FR(\W|_|$)', '', title) # FR s'il n'est pas entouré de caractere
         # title = re.sub(r'[0-9]+?', r'', str(title))
         title = title.replace('-', ' ')  # on garde un espace pour que Orient-express ne devienne pas Orientexpress pour la recherche tmdb
         title = title.replace('Saison', '').replace('saison', '').replace('Season', '').replace('Episode', '').replace('episode', '')
         title = re.sub('[^%s]' % (string.ascii_lowercase + string.digits), ' ', title.lower())
+        title = re.sub(' +', ' ', title)  # vire espace double au milieu
         # title = QuotePlus(title)
         # title = title.decode('string-escape')
         return title
 
     def CleanName(self, name):
 
+        name = Unquote(name)
         name = name.replace('%20', ' ')
 
         # on cherche l'annee
@@ -132,23 +189,15 @@ class cUtil:
             name = name.replace(annee, '')
 
         # Suppression des ponctuations
-        name = re.sub("[\’\'\-\–\:\+\.]", ' ', name)
+        name = re.sub("[\’\'\-\–\:\+\._]", ' ', name)
         name = re.sub("[\,\&\?\!]", '', name)
 
         # vire tag
         name = re.sub('[\(\[].+?[\)\]]', '', name)
+        name = name.replace('[', '').replace(']', '') # crochet orphelin
 
         # enlève les accents, si nécessaire
-        n2 = re.sub('[^a-zA-Z0-9 ]', '', name)
-        if n2 != name:
-            try:
-                if not isMatrix():
-                    name = name.decode('utf8', 'ignore')    # converti en unicode pour aider aux convertions
-                name = unicodedata.normalize('NFD', name).encode('ascii', 'ignore')
-                if isMatrix():
-                    name = name.decode('utf8', 'ignore')
-            except Exception as e:
-                pass
+        name = self.formatUTF8(name)
 
         # tout en minuscule
         name = name.lower()
@@ -163,48 +212,6 @@ class cUtil:
 
         return name
 
-    def FormatSerie(self, string):
-        # vire doubles espaces
-        string = re.sub(' +', ' ', string)
-
-        # vire espace a la fin
-        if string.endswith(' '):
-            string = string[:-1]
-
-        # vire espace au debut
-        if string.startswith(' '):
-            string = string[1:]
-
-        SXEX = ''
-        m = re.search('(?i)(\wpisode ([0-9\.\-\_]+))', string, re.UNICODE)
-        if m:
-            # ok y a des episodes
-            string = string.replace(m.group(1), '')
-            # SXEX + '%02d' % int(m.group(2))
-            SXEX = m.group(2)
-            if len(SXEX) < 2:
-                SXEX = '0' + SXEX
-            SXEX = 'E' + SXEX
-
-            # pr les saisons
-            m = re.search('(?i)(s(?:aison )*([0-9]+))', string)
-            if m:
-                string = string.replace(m.group(1), '')
-                SXEX = 'S' + '%02d' % int(m.group(2)) + SXEX
-            string = string + ' ' + SXEX
-
-        else:
-            # pas d'episode mais y a t il des saisons ?
-            m = re.search('(?i)(s(?:aison )*([0-9]+))(?:$| )', string)
-            if m:
-                string = string.replace(m.group(1), '')
-                SXEX = 'S' + '%02d' % int(m.group(2))
-
-                string = string + ' ' + SXEX
-
-        # reconvertion utf-8
-        return string.encode('utf-8')
-
     def getSerieTitre(self, sTitle):
         serieTitle = re.sub(r'\[.*\]|\(.*\)', r'', sTitle)
         serieTitle = re.sub('[- –]+$', '', serieTitle)
@@ -212,21 +219,20 @@ class cUtil:
         if '|' in serieTitle:
             serieTitle = serieTitle[:serieTitle.index('|')]
 
-        # on repasse en utf-8
-        if not isMatrix():
-            return serieTitle.encode('utf-8')
         return serieTitle
 
     def getEpisodeTitre(self, sTitle):
         string = re.search('(?i)(e(?:[a-z]+sode\s?)*([0-9]+))', sTitle)
         if string:
-            sTitle = sTitle.replace(string.group(1), '')
-            self.__Episode = ('%02d' % int(string.group(2)))
-            sTitle = '%s [COLOR %s]E%s[/COLOR]' % (sTitle, self.__sDecoColor, self.__Episode)
-            self.addItemValues('Episode', self.__Episode)
+            sTitle = sTitle.replace(string.group(1), '').strip()
             return sTitle, True
 
         return sTitle, False
+
+    def getIconDefault(self, sTitle):
+        URL_ICON_DEFAULT = 'https://placehold.co/900x270/12052b/00FFD1.png?font=montserrat&text='
+        sTitle = QuotePlus(sTitle)
+        return URL_ICON_DEFAULT + sTitle
 
     def EvalJSString(self, s):
         s = s.replace(' ', '')
@@ -277,4 +283,4 @@ def urlEncode(sUrl):
 
 
 def urlHostName(sUrl):  # retourne le hostname d'une Url
-    return urllib.urlparse(sUrl).hostname
+    return urlparse.urlparse(sUrl).hostname

@@ -1,20 +1,5 @@
 {
     "sites": {
-        "_1seriestreaming": {
-            "label": "1 SerieStreaming",
-            "active": "True",
-            "url": "https://1seriestreaming.com/"
-        },
-        "_33seriestreaming": {
-            "label": "33 S\u00e9ries",
-            "active": "True",
-            "url": "https://33seriestreaming.rip/"
-        },
-        "_4kstreamz": {
-            "label": "4kstreamz",
-            "active": "True",
-            "url": "https://www.4kstreamz.net/"
-        },
         "adkami_com": {
             "label": "Adkami",
             "active": "True",
@@ -24,470 +9,281 @@
             "label": "AllDebrid",
             "active": "True"
         },
-        "animecomplet": {
-            "label": "AnimeComplet",
+        "animesama": {
+            "label": "Anime Sama",
             "active": "True",
-            "url": "https://animecomplet.me/"
+            "url_api": "https://anime-sama.tv/api/",
+            "url": "https://anime-sama.tv/"
         },
         "animeultime": {
             "label": "Anime Ultime",
             "active": "True",
             "url": "http://www.anime-ultime.net/"
         },
-        "asia_insane": {
-            "label": "Asia Insane",
-            "active": "True",
-            "url": "https://www.asia-insane.biz/"
-        },
         "buzzmonclick_com": {
             "label": "BuzzMonClick",
-            "active": "True",
-            "url": "https://buzzmonclick.net/category/replay-tv/"
+            "active": "False",
+            "url": "https://buzzmonclick.fr/category/replay-tv/"
         },
         "channelstream": {
             "label": "ChannelStream",
-            "active": "True",
+            "active": "False",
             "url": "https://channelstream.es"
         },
-        "cine974": {
-            "label": "cine974",
-            "active": "True",
-            "url": "https://www.cine974.com/"
+        "cinestream": {
+            "label": "cinestream",
+            "active": "False",
+            "url": "https://cinestream.studio/"
         },
-        "cinemay_cc": {
-            "label": "Cinemay_cc",
+        "cloudproxy": {
+            "label": "Proxy cloudflare",
             "active": "True",
-            "url": "https://cinemay.cc/"
+            "url": "https://corsproxy.io/?key=webdemo1&url="
         },
-        "cinemay_com": {
-            "label": "Cinemay",
+        "coflix": {
+            "label": "Coflix",
             "active": "True",
-            "url": "https://cinemay.li/"
+            "site_info": "https://coflix.domains/",
+            "url": "https://coflix.red/",
+            "url_api": "https://coflix.red/wp-json/coflix/v1/"
         },
-        "dbanimes": {
-            "label": "DBanimes",
+        "cpasmal": {
+            "label": "CpasMal",
+            "active": "False",
+            "cloudflare": "True",
+            "url": "https://www.cpasmal.rip/"
+        },
+        "cpasmieux": {
+            "label": "Cpasmieux",
             "active": "True",
-            "url": "https://dbanimes.co/"
+            "url": "https://www.cpasmieux.is/"
+        },
+        "darkiworld": {
+            "label": "darkiworld",
+            "active": "False",
+            "url": "https://hydracker.com/"
         },
         "debrid_link": {
             "label": "Debrid Link",
             "active": "True",
             "url": "https://debrid-link.fr"
         },
-        "docu_fr": {
-            "label": "Docu Fr",
-            "active": "True",
-            "url": "https://documentaire.io/"
+        "direct_stream": {
+            "label": "direct-streamfr",
+            "active": "False",
+            "url": "https://play.frembed.sbs/"
         },
-        "dpstream": {
-            "label": "Dpstream",
+        "dnspython": {
+            "label": "DNS Python",
             "active": "True",
-            "url": "https://dpstream.io/"
+            "url": "['1.1.1.1', '2606:4700:4700::1111', '80.67.169.12', '2001:910:800::12', '80.67.169.40', '2001:910:800::40']"
         },
-        "dpstreamhd": {
-            "label": "DpStream HD",
-            "active": "True",
-            "url": "https://serie.dpstreamhd.com/"
+        "dulourd": {
+            "label": "DuLourd",
+            "active": "False",
+            "cloudflare": "True",
+            "url": "https://www.dulourd.cash/"
         },
-        "ducine": {
-            "label": "Du Cin\u00e9",
+        "elitegol": {
+            "label": "Elitegol",
             "active": "True",
-            "url": "https://www.ducine.site/"
-        },
-        "enstream_series": {
-            "label": "Enstream (S\u00e9ries)",
-            "active": "True",
-            "url": "https://www.enstream.cam/"
+            "url": "https://zonalive.click/",
+            "url_link": "player/%d"
         },
         "extreme_down": {
             "label": "ExtremeDown",
-            "active": "True",
-            "url": "https://www.extreme-down.plus/"
-        },
-        "filmoflix": {
-            "label": "Filmoflix",
-            "active": "True",
-            "url": "https://www.filmoflix.club/"
+            "active": "False",
+            "cloudflare": "True",
+            "url": "https://www.extreme-down.al/"
         },
         "filmspourenfants": {
             "label": "Films pour Enfants",
             "active": "True",
             "url": "https://films-pour-enfants.com/"
         },
-        "filmstoon_pro": {
-            "label": "Films Toon",
-            "active": "True",
-            "url": "https://filmstoon.in/"
-        },
-        "filmstreamingy": {
-            "label": "FilmstreamingY",
-            "active": "True",
-            "url": "https://wwv.le-streamingk.com/"
-        },
-        "filmstreamvk_com": {
-            "label": "Filmstream vk",
-            "active": "True",
-            "url": "https://filmstreamvk.bz/"
-        },
         "free_telechargement_org": {
             "label": "Free Telechargement",
-            "active": "True",
-            "url": "https://www.free-telecharger.net/"
+            "active": "False",
+            "cloudflare": "True",
+            "url": "https://www.free-telecharger.skin/"
         },
         "freebox": {
             "label": "Freebox",
             "active": "True",
             "url": "http://mafreebox.freebox.fr/freeboxtv/playlist.m3u"
         },
-        "french_stream_com": {
-            "label": "French Stream",
+        "french_stream": {
+            "label": "French-stream",
             "active": "True",
-            "url": "https://www.french-streaming.in/"
+            "site_info": "https://fstream.info/",
+            "url": "https://fs11.site/"
         },
-        "french_stream_lol": {
-            "label": "French-stream-lol",
+        "french_stream_clone": {
+            "label": "French-stream (Clone)",
             "active": "True",
-            "url": "https://french-stream.re/"
+            "url": "https://french-stream.net/"
         },
         "frenchanimes": {
             "label": "French Animes",
             "active": "True",
-            "url": "https://french-anime.com/"
-        },
-        "fullmatchtv": {
-            "label": "Full Match TV",
-            "active": "True",
-            "url": "https://fullmatchtv.com/"
-        },
-        "funeralforamanga": {
-            "label": "Funeral for a manga",
-            "active": "True",
-            "url": "https://funeralforamanga.fr/"
+            "url": "https://ww1.french-anime.com/"
         },
         "gum_gum_streaming_com": {
             "label": "Gum-Gum-Streaming",
-            "active": "True",
+            "active": "False",
             "url": "https://gum-gum-streaming.com/"
         },
-        "hds_fm": {
-            "label": "Hds-fm",
-            "active": "True",
-            "url": "https://www1.hds.fm/"
-        },
-        "hds_stream": {
-            "label": "Hds-stream",
-            "active": "True",
-            "url": "https://hds.club/"
-        },
-        "ianime": {
-            "label": "Ianime",
-            "active": "True",
-            "url": "https://www.ianimes.org/"
-        },
-        "illimitestreaming": {
-            "label": "Illimitestreaming",
-            "active": "True",
-            "url": "https://www.illimitestreaming.co/"
-        },
-        "k_streaming": {
-            "label": "K_Streaming",
-            "active": "True",
-            "url": "https://streaming-films.net/"
-        },
-        "kaydo_ws": {
-            "label": "kaydo",
-            "active": "True",
-            "url": "https://hdss.nu/"
+        "juststream": {
+            "label": "JustStream",
+            "active": "False",
+            "cloudflare": "True",
+            "url": "https://juststreami.college/"
         },
         "kepliz_com": {
             "label": "Kepliz",
             "active": "True",
-            "url": "http://www.poblom.com/"
+            "url": "https://sedking.com/"
         },
-        "kstreamingfilm": {
-            "label": "K streaming Film",
-            "active": "True",
-            "url": "https://kstreamingfilm.com/"
-        },
-        "kstreamingserie": {
-            "label": "K streaming S\u00e9rie",
-            "active": "True",
-            "url": "https://www.kstreamingserie.com/"
-        },
-        "leet365": {
-            "label": "leet365",
-            "active": "True",
-            "url": "https://leet365.cc/vip2.php?d"
-        },
-        "les_debiles": {
-            "label": "Les D\u00e9biles",
-            "active": "True",
-            "url": "http://www.lesdebiles.com/"
+        "kzstream": {
+            "label": "kzstream",
+            "active": "False",
+            "url": "https://kzreborn.online/",
+            "url_api": "https://kzreborn.online/api/"
         },
         "les_docus": {
             "label": "Les docus",
-            "active": "True",
+            "active": "False",
             "url": "https://www.les-docus.com/"
         },
-        "libertyland_tv": {
-            "label": "Libertyland",
+        "livewatch": {
+            "label": "livewatch",
             "active": "True",
-            "url": "https://www.libertyvf.one/"
+            "url": "https://livewatch.surf/",
+            "url_api": "https://livewatch.surf/api/"
         },
-        "livetv": {
-            "label": "Live TV",
+        "movix": {
+            "label": "movix",
             "active": "True",
-            "url": "http://livetv.sx"
+            "url": "https://movix.free/"
         },
-        "lsdb": {
-            "label": "Liveset Database",
-            "active": "True",
-            "url": "https://lsdb.eu"
+        "mysteriam": {
+            "label": "MySteriam",
+            "active": "False",
+            "url": "https://www.inmysteriam.fr/"
         },
-        "mamcin": {
-            "label": "Mamcin",
+        "netu": {
+            "label": "Hoster NETU",
             "active": "True",
-            "url": "https://www.mamcin.com/"
-        },
-        "mesfilms": {
-            "label": "Mes Films",
-            "active": "True",
-            "url": "https://mesfilms.net/"
-        },
-        "mystream_zone": {
-            "label": "MyStream",
-            "active": "True",
-            "url": "https://www3.mystream.zone/"
-        },
-        "neko_sama": {
-            "label": "Neko Sama",
-            "active": "True",
-            "url": "https://neko-sama.fr/"
-        },
-        "neuf_docu": {
-            "label": "9Docu",
-            "active": "True",
-            "url": "https://9docu.org/"
-        },
-        "o1streaming": {
-            "label": "O1 streaming",
-            "active": "True",
-            "url": "https://01streaming.tv/"
+            "url": "https://waaw.to/"
         },
         "otaku_attitude": {
             "label": "Otaku-Attitude",
-            "active": "True",
+            "active": "False",
             "url": "https://www.otaku-attitude.net/"
         },
         "otakufr_com": {
             "label": "OtakuFR",
-            "active": "True",
-            "url": "https://otakufr.co/"
+            "active": "False",
+            "url": "https://on.jetanimes.com/"
         },
         "pastebin": {
             "label": "PasteBin",
             "active": "True",
             "url": "https://pastebin.com/raw/"
         },
-        "planet_streaming": {
-            "label": "Planet Streaming",
-            "active": "True",
-            "url": "https://planet-streaming.xyz/"
-        },
         "pluto_tv": {
             "label": "Pluto TV",
-            "active": "True",
+            "active": "False",
             "url": "https://api.pluto.tv"
         },
-        "psyplay": {
-            "label": "Psy Play",
+        "purstream": {
+            "label": "Purstream",
             "active": "True",
-            "url": "https://www.filmenstreaming.live/"
+            "site_info": "https://purstream.wiki/",
+            "url_api": "https://api.purstream.now/api/v1/",
+            "url": "https://purstream.now/"
         },
         "radio": {
             "label": "Radio",
             "active": "True",
             "url": ""
         },
-        "serie_streaming": {
-            "label": "S\u00e9rie Streaming",
-            "active": "True",
-            "url": "https://serie-streaming.plus/"
+        "rdlive": {
+            "label": "RD Live",
+            "active": "False",
+            "url": "https://rdaily.live/",
+            "url_flashcore": "https://1.newsoccers.one/2/x/feed/",
+            "url_link": "https://hls.st/bloop/%s.m3u8|Referer=https://hls.st/beta/"
         },
-        "series_en_streaming": {
-            "label": "Series en Streaming",
-            "active": "True",
-            "url": "https://ww1.series-en-streaming.xyz/"
-        },
-        "series_stream": {
-            "label": "Series Stream",
-            "active": "True",
-            "url": "https://wwv.series-stream.cc/"
+        "sitedarkibox": {
+            "label": "darkiBox",
+            "active": "False",
+            "url": "https://darkibox.com/"
         },
         "siteonefichier": {
             "label": "Mon Compte 1Fichier",
             "active": "True",
             "url": "https://1fichier.com/"
         },
-        "siteuptobox": {
-            "label": "Mon Compte Uptobox",
-            "active": "True",
-            "url": "https://uptobox.com/"
-        },
         "skyanimes": {
             "label": "Sky-Animes",
             "active": "True",
             "url": "http://www.sky-animes.com/"
         },
-        "stream_complet": {
-            "label": "Stream Complet",
-            "active": "True",
-            "url": "https://w3.stream-complet.biz/"
-        },
-        "streamcomplet3": {
-            "label": "Streamcomplet3",
-            "active": "True",
-            "url": "https://streamcomplet3.cc/"
-        },
-        "streamdivx": {
-            "label": "StreamDivx",
-            "active": "True",
-            "url": "https://wvvw.streamdivx.net/"
-        },
-        "streaming_series": {
-            "label": "Streaming-Series",
-            "active": "True",
-            "url": "https://streaming-series.la/"
-        },
-        "streamingdivx": {
-            "label": "StreamingDivx",
-            "active": "True",
-            "url": "https://www.streamingdivx.tel/"
-        },
-        "streaminz": {
-            "label": "Streaminz",
-            "active": "True",
-            "url": "https://www.streaminz.biz/"
-        },
-        "streamonsport": {
-            "label": "Streamonsport",
-            "active": "True",
-            "url": "https://streamonsport11.xyz/"
-        },
-        "streampourvous": {
-            "label": "Streampourvous",
-            "active": "True",
-            "url": "https://ww1.streampourvous.ws/"
-        },
-        "telecharger_streaming": {
-            "label": "T\u00e9l\u00e9charger-streaming",
-            "active": "True",
-            "url": "https://telecharger-streaming.org/"
+        "sportplus": {
+            "label": "sportplus",
+            "active": "False",
+            "url": "https://fr.sportplus.live/",
+            "url_API": "https://apisplus.live/"
         },
         "themoviedb_org": {
             "label": "The Movie Database",
             "active": "True",
             "url": "https://www.themoviedb.org/"
         },
-        "tirexo": {
-            "label": "Tirexo",
-            "active": "True",
-            "url": "https://www2.tirexo.art/"
-        },
-        "toonanime": {
-            "label": "Toonanime",
-            "active": "True",
-            "url": "https://vvww.toonanime.cc/"
-        },
         "topimdb": {
             "label": "Top IMDB",
             "active": "True",
             "url": "https://www.imdb.com/"
         },
-        "topreplay": {
-            "label": "TopReplay",
+        "vavoo": {
+            "label": "vavoo",
             "active": "True",
-            "url": "https://wvw.topreplay.cc/"
+            "url_catalogue": "https://vavoo.cc/live/catalog/live/channels.json",
+            "url": "https://vavoo.cc/"
         },
-        "vf_film": {
-            "label": "VF Film",
+        "vidzy": {
+            "label": "Vidzy",
             "active": "True",
-            "url": "https://vf-film.co/"
-        },
-        "vf_serie": {
-            "label": "VF S\u00e9rie",
-            "active": "True",
-            "url": "https://vf-serie.site/"
-        },
-        "vfilms": {
-            "label": "VFilms",
-            "active": "True",
-            "url": "https://www.vfilms.club/"
-        },
-        "videobuzzy_com": {
-            "label": "Videobuzzy",
-            "active": "True",
-            "url": "https://www.videobuzzy.com/"
+            "url": "https://vidzy.org/"
         },
         "viki_com": {
             "label": "Viki",
-            "active": "True",
+            "active": "False",
             "url": "https://www.viki.com/"
-        },
-        "voiranime": {
-            "label": "voiranime",
-            "active": "True",
-            "url": "https://voiranime.com/"
-        },
-        "voirfilms_org": {
-            "label": "VoirFilms",
-            "active": "True",
-            "url": "https://www.voir-films.info/"
-        },
-        "voirseries_best": {
-            "label": "VoirSeries",
-            "active": "True",
-            "url": "https://voirseries.io/"
-        },
-        "vostfree": {
-            "label": "Vostfree",
-            "active": "True",
-            "url": "https://vostfree.tv/"
-        },
-        "watchvf": {
-            "label": "WatchVF",
-            "active": "True",
-            "url": "https://watchvf.com/"
         },
         "wawacity": {
             "label": "Wawacity",
-            "active": "True",
-            "url": "https://www.wawacity.blue/"
+            "active": "False",
+            "cloudflare": "True",
+            "url": "https://www.wawacity.wine/"
         },
         "wiflix": {
             "label": "WiFlix",
             "active": "True",
-            "url": "https://wiflix.city/"
+            "cloudflare": "False",
+            "site_info": "https://www.wiflix-nouvelle-adresse.site/",
+            "url": "https://flemmix.channel/"
+        },
+        "witv": {
+            "label": "wiTV",
+            "active": "True",
+            "url": "https://witv.channel/"
         },
         "youtitou_com": {
             "label": "YouTitou (Anim\u00e9s)",
             "active": "True",
             "url": "https://youtitou.com/"
-        },
-        "zone_streaming": {
-            "label": "Zone Streaming",
-            "active": "True",
-            "url": "http://www.zone-streaming.fr/"
-        },
-        "zone_telechargement_ws": {
-            "label": "Zone T\u00e9l\u00e9chargement.ws",
-            "active": "True",
-            "url": "https://www.zone-telechargement.cam/"
-        },
-        "zustream": {
-            "label": "ZuStream",
-            "active": "True",
-            "url": "https://www.zustream.info/"
         }
     }
 }

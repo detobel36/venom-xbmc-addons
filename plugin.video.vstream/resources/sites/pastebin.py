@@ -1,11 +1,15 @@
 # -*- coding: utf-8 -*-
 # vStream https://github.com/Kodi-vStream/venom-xbmc-addons
-import imp
+import platform
 import random
 import threading
 import time
 import xbmc
 import xbmcvfs
+try:
+    import importlib as imp
+except ImportError:
+    import imp
 
 from resources.lib.comaddon import progress, addon, dialog, VSlog, VSPath, isMatrix, siteManager
 from resources.lib.handler.inputParameterHandler import cInputParameterHandler
@@ -18,10 +22,11 @@ try:
     from sqlite3 import dbapi2 as sqlite
 except:
     from pysqlite2 import dbapi2 as sqlite
-
+    
 
 SITE_IDENTIFIER = 'pastebin'
-SITE_NAME = '[COLOR violet]PasteBin[/COLOR]'
+SITE_NAME = '[COLOR orange]PasteBin[/COLOR]'
+
 
 SITE_DESC = 'Liste depuis %s' % SITE_NAME
 
@@ -32,9 +37,28 @@ SETTING_PASTE_LABEL = SITE_IDENTIFIER + '_label_'
 UNCLASSIFIED_GENRE = '_NON CLASSÉ_'
 UNCLASSIFIED = 'Indéterminé'
 
-MOVIE_MOVIE = (True, 'showMenuFilms')
-SERIE_SERIES = (True, 'showMenuTvShows')
-ANIM_ANIMS = (True, 'showMenuMangas')
+MOVIE_MOVIE = (URL_MAIN + '&sMedia=film', 'showMenuFilms')
+MOVIE_NEWS = ('discover/movie', 'showMoviesNews')
+MOVIE_VIEWS = ('discover/movie', 'showMoviesViews')
+MOVIE_GENRES = ('discover/movie', 'showGenreMovieTMDB')
+MOVIE_ANNEES = (URL_MAIN + '&sMedia=film', 'showYears')
+MOVIE_LIST = (URL_MAIN + '&sMedia=film', 'alphaList')
+#MOVIE_NOTES = ('movie/top_rated', 'showTmdbSeries')
+
+SERIE_SERIES = (URL_MAIN + '&sMedia=serie', 'showMenuTvShows')
+SERIE_NEWS = ('trending/tv/day', 'showTmdbSeries')
+SERIE_VIEWS = ('discover/tv', 'showTmdbSeries')
+SERIE_GENRES = ('genre/tv/list', 'showGenreTV')
+SERIE_ANNEES = (URL_MAIN + '&sMedia=serie', 'showYears')
+SERIE_LIST = (URL_MAIN + '&sMedia=serie', 'alphaList')
+
+ANIM_ANIMS = (URL_MAIN + '&sMedia=anime', 'showMenuMangas')
+ANIM_NEWS = (URL_MAIN + '&sMedia=anime&sYear=2026', 'showMovies')
+ANIM_ANNEES = (URL_MAIN + '&sMedia=anime', 'showYears')
+ANIM_VFS = (URL_MAIN + '&sMedia=anime&bNews=True', 'showMovies')
+ANIM_GENRES = (URL_MAIN + '&sMedia=anime', 'showGroupes')
+ANIM_LIST = (URL_MAIN + '&sMedia=anime', 'alphaList')
+
 
 URL_SEARCH_MOVIES = (URL_MAIN + '&sMedia=film&sSearch=', 'showMovies')
 URL_SEARCH_SERIES = (URL_MAIN + '&sMedia=serie&sSearch=', 'showMovies')
@@ -43,12 +67,22 @@ URL_SEARCH_MISC = (URL_MAIN + '&sMedia=divers&sSearch=', 'showMovies')
 
 CACHE = 'special://home/userdata/addon_data/plugin.video.vstream/%s_cache.db' % SITE_IDENTIFIER
 
-if not isMatrix():
+# Dépend de la version de python
+PYVERSION = platform.python_version()
+VSlog('Pastebin - Python version : ' + PYVERSION)
+if '3.10' in PYVERSION:
+    REALCACHE = VSPath(CACHE)
+    PATH = 'special://home/addons/plugin.video.vstream/resources/lib/pasteCrypt310.pyc'
+elif '3.11' in PYVERSION or '3.12' in PYVERSION:
+    REALCACHE = VSPath(CACHE)
+    PATH = 'special://home/addons/plugin.video.vstream/resources/lib/pasteCrypt311.pyc'
+elif '2.' in PYVERSION:
     REALCACHE = VSPath(CACHE).decode('utf-8')
     PATH = 'special://home/addons/plugin.video.vstream/resources/lib/pasteCrypt2.pyc'
-else:
+else:  # autre Versions 3.0x
     REALCACHE = VSPath(CACHE)
     PATH = 'special://home/addons/plugin.video.vstream/resources/lib/pasteCrypt3.pyc'
+
 
 # Pour le multithreading
 lock = threading.Semaphore()
@@ -71,9 +105,14 @@ PASTE_PAR_GROUPE = 100   # jusqu'à 100 liens pastebin par dossier
 def getCacheDuration():
     cacheDuration = addon().getSetting(SITE_IDENTIFIER + '_cacheDuration')
     if not cacheDuration:
-        cacheDuration = "12"  # en heure
+        cacheDuration = "24"  # en heure
         addon().setSetting(SITE_IDENTIFIER + '_cacheDuration', cacheDuration)
-    return int(cacheDuration)
+    
+    nDuration = int(cacheDuration)
+    if nDuration < 6:
+        nDuration = 6  # minimum
+    
+    return nDuration
 
 
 CACHE_DURATION = getCacheDuration()
@@ -218,21 +257,22 @@ class PasteCache:
 
 
 class PasteContent:
-    PASTE = 0       # Id du paste
-    CAT = -1        # (Optionnel) - Catégorie 'film', 'serie' 'anime' (Film par défaut)
-    TMDB = -1       # (optionnel) - Id TMDB
-    TITLE = -1      # Titre du film / épisodes
-    SAISON = -1     # (optionnel) - Saison pour les séries (ex 'Saison 03' ou 'S03' ou '03') OU Saga pour les films (ex 'Mission impossible')
-    GROUPES = -1    # (optionnel) - Groupes tel que NETFLIX, HBO, MARVEL, DISNEY, Films enfants, ...
-    YEAR = -1       # (optionnel) - Année
-    GENRES = -1     # (optionnel) - Liste des genres
-    RES = -1        # (optionnel) - Résolution (720p, 1080p, 4K, ...)
-    DIRECTOR = -1   # (optionnel) - Réalisateur au format id : nom
-    CAST = -1       # (optionnel) - Acteurs au format id : nom
-    NETWORK = -1    # (optionnel) - Diffuseur au format id : nom
-    HEBERGEUR = ''  # (optionnel) - URL de l'hebergeur, pour éviter de le mettre dans chaque URL, ex : 'https://uptobox.com/'
+    PASTE = 'PASTE'       # Id du paste
+    CAT = ''        # (Optionnel) - Catégorie 'film', 'serie' 'anime' (Film par défaut)
+    TMDB = ''       # (optionnel) - Id TMDB
+    TITLE = ''      # Titre du film / épisodes
+    SAISON = ''     # (optionnel) - Saison pour les séries (ex 'Saison 03' ou 'S03' ou '03') OU Saga pour les films (ex 'Mission impossible')
+    GROUPES = ''    # (optionnel) - Groupes tel que NETFLIX, HBO, MARVEL, DISNEY, Films enfants, ...
+    YEAR = ''       # (optionnel) - Année
+    GENRES = ''     # (optionnel) - Liste des genres
+    RES = ''        # (optionnel) - Résolution (720p, 1080p, 4K, ...)
+    DIRECTOR = ''   # (optionnel) - Réalisateur au format id : nom
+    CAST = ''       # (optionnel) - Acteurs au format id : nom
+    SIZE = ''       # (optionnel) - Acteurs au format id : nom
+    NETWORK = ''    # (optionnel) - Diffuseur au format id : nom
+#    HEBERGEUR = ''  # (optionnel) - URL de l'hebergeur, pour éviter de le mettre dans chaque URL, ex : 'https://uptobox.com/'
     movies = False  # Liste des liens, avec épisodes pour les séries
-    URLS = -1       # Liste des liens, avec épisodes pour les séries
+    URLS = ''       # Liste des liens, avec épisodes pour les séries
     chiffrer = None
     cache = None
     keyUpto = None
@@ -263,21 +303,82 @@ class PasteContent:
     # 3 = uptostream
     # 4 = uptobox + uptostream
     def getUptoStream(self):
-        if not self.upToStream:
-            mode = int(addon().getSetting("hoster_uptobox_mode_default"))
-            self.upToStream = 4-mode
-        return self.upToStream
+        return 2
+        
+        # en attente retour Uptobox
+    
+        # addons = addon()
+        # if not self.upToStream:
+        #     if addons.getSetting("hoster_uptobox_premium"): # pas uptobox premium -> mode direct
+        #         mode = 2
+        #     else:   
+        #         mode = int(addons.getSetting("hoster_uptobox_mode_default"))
+        #     self.upToStream = 4-mode
+        # return self.upToStream
+        
+        
+    # return les codes d'un index ou le code lui-même si ce n'est pas un index
+    def getCodesIndex(self, pasteBin):
+
+        listePastes = []
+
+        sContent, self.movies, renew = self._getCache().read(pasteBin)
+        
+        # Lecture en cache
+        if sContent:
+            if sContent.startswith("['#"):    # paste index
+                if renew: # renouveller le cache du paste index
+                    threading.Timer(10, renewPaste, args=(pasteBin, )).start()
+
+                lines = eval(sContent)       # TODO trop long
+                for paste in lines:
+                    if paste.startswith('#'):    # ligne en commentaire
+                        continue
+                    if len(paste.strip()) == 0:  # ligne vide
+                        continue
+                    listePastes.append(paste)
+            else:
+                listePastes.append(pasteBin)
+        else:
+            # test si paste accessible
+            lines, self.movies = self._decompress(pasteBin)
+            if not lines:
+                return []
+
+            if lines[0].startswith('#'):  # paste index
+                for paste in lines:
+                    if paste.startswith('#'):    # ligne en commentaire
+                        continue
+                    if len(paste.strip()) == 0:  # ligne vide
+                        continue
+                    listePastes.append(paste)
+            else:
+                listePastes.append(pasteBin)
+
+            # mise en cache
+            self._getCache().save(pasteBin, lines, self.movies)
+
+        return listePastes
+
 
     def getLines(self, pasteBin, sMedia=''):
 
         sContent, self.movies, renew = self._getCache().read(pasteBin)
+        
+        # demander à renouveler le contenu d'un paste
+        # avant la suite qui peut planter
+        if renew:
+            # lastMediaTitle = lines[1].split(";")[self.TITLE]
+            # décaler le lancement du scan
+            decal = random.randint(3, 6)
+            t = threading.Timer(decal, renewPaste, args=(pasteBin, ''))
+            t.start()
+
 
         # Lecture en cache
         if sContent:
-            lines = eval(sContent)       # trop long
+            lines = eval(sContent)       # TODO trop long
             if lines[0].startswith('#'):    # paste index
-                if renew: # renouveller le cache du paste index
-                    threading.Timer(10, renewPaste, args=(pasteBin, )).start()
                 return self.readIndex(lines, sMedia)
             entete = lines[0].split(";")
 
@@ -290,8 +391,7 @@ class PasteContent:
 
             if lines[0].startswith('#'):  # paste index
                 allLines = self.readIndex(lines, sMedia)
-                if allLines:
-                    self._getCache().save(pasteBin, lines, self.movies)
+                self._getCache().save(pasteBin, lines, self.movies)
                 return allLines
 
             # Vérifie si la ligne d'entête existe avec les champs obligatoires
@@ -301,7 +401,7 @@ class PasteContent:
             self._getCache().save(pasteBin, lines, self.movies)
 
         # Calcul des index de chaque champ
-        self.PASTE = 0
+        hebergeur = None
         for champ in entete:
             champ = champ.strip()
 
@@ -309,32 +409,51 @@ class PasteContent:
                 hebergeur = champ.split('=')
                 champ = 'URLS'
                 if len(hebergeur) > 1:
-                    self.HEBERGEUR = hebergeur[1].replace(' ', '').replace('"', '').replace('\'', '')
+                    hebergeur = hebergeur[1].replace(' ', '').replace('"', '').replace('\'', '')
+                else:
+                    hebergeur = None
             if champ in dir(self):
-                setattr(self, champ, self.PASTE)
-            self.PASTE += 1
+                setattr(self, champ, champ)
 
         # On vérifie le type de média s'il est demandé
-        if self.movies and sMedia and len(lines) > 1:
-            sMediaPaste = 'film'
-            if self.CAT >= 0:
-                sMediaPaste = lines[1].split(";")[self.CAT]
-            if sMedia != sMediaPaste:
-                return []
+        isFilm = None
 
         links = []
         for k in lines[1:]:
-            line = k.split(";")
-            line.append(pasteBin)
-            links.append(line)
+            
+            # Map<k, v> permet de melanger des pastes hétérogènes
+            line = {}
+            values = k.split(";")
+            idx = 0
+            for champ in entete:
+                value = values[idx].strip()
+                if value and len(value.replace('[', '').replace(']', ''))>0:
+                    champ = champ.split("=")[0].strip()
+                    line[champ] = value
+                idx +=1
+            line[self.PASTE] = pasteBin
 
-        # renouveler le contenu d'un paste
-        if renew:
-            lastMediaTitle = lines[1].split(";")[self.TITLE]
-            # décaler le lancement du scan
-            decal = random.randint(3, 6)
-            t = threading.Timer(decal, renewPaste, args=(pasteBin, lastMediaTitle))
-            t.start()
+            if isFilm is None:
+                isFilm = True # car 'film' par défaut
+                sMediaPaste = line.get(self.CAT, 'film')
+                if sMedia and sMedia != sMediaPaste:
+                    return []
+                isFilm = sMediaPaste in ('film', 'divers')
+            
+            # remettre l'hebergeur en prefixe du lien
+            if hebergeur:
+                link = line[self.URLS]
+                if isFilm:
+                    if "'" in link:
+                        link = link.replace("['", "['" + hebergeur)
+                        line[self.URLS] = link.replace(", '", ", '" + hebergeur)
+                    else:
+                        line[self.URLS] = hebergeur + link
+                else:    # series/ anime, plusieurs liens
+                    link = link.replace(":'", ": '") # format du cache
+                    line[self.URLS] = link.replace(": '", ": '" + hebergeur)
+
+            links.append(line)
 
         return links
 
@@ -347,56 +466,64 @@ class PasteContent:
         # Récupérer la dernière version du paste
         movies = self.getLines(pasteId)
 
-        # pas de recherche de contenu pour un paste index
-        if not lastMediaTitle:
-            return
-
-        # Récupérer les métadonnées des derniers contenus
-        if self.TMDB == -1 or self.CAT == -1:
-            return
-
-        from resources.lib.tmdb import cTMDb
-        TMDb = cTMDb()
-        nbMeta = 100
-        numItem = 0
-        tmdbIDs = []    # id déjà traités
-
-        # Recherche de nouveaux contenus
-        progress_ = progress().VScreate(addon().VSlang(30141))
-        total = min(nbMeta, len(movies))
-
-        # préchargement des méta
-        for movie in movies:
-            numItem += 1
-            if numItem == nbMeta:
-                break
-
-            tmdbID = movie[self.TMDB]
-            if not tmdbID or tmdbID in tmdbIDs:
-                numItem -= 1
-                continue
-            tmdbIDs.append(tmdbID)
-
-            sTitle = movie[self.TITLE]
-
-            # si on retombe sur le contenu de l'ancien paste, on s'arrête de scanner
-            if lastMediaTitle == sTitle:
-                break
-
-            progress_.VSupdate(progress_, total, text=sTitle)
-
-            sType = movie[self.CAT].replace('film', 'movie').replace('serie', 'tvshow')
-            args = (sType, sTitle)
-            kwargs = {'tmdb_id': tmdbID}
-            meta = TMDb.get_meta(*args, **kwargs)
-
-        progress_.VSclose(progress_)
+        # Préchargement des métadonnées désactivé en attendant de trouver une méthode plus performante 
+        if False:
+            
+            # pas de recherche de contenu pour un paste index
+            if not lastMediaTitle:
+                return
+    
+            # Récupérer les métadonnées des derniers contenus
+            if not self.TMDB or not self.CAT:
+                return
+    
+            from resources.lib.tmdb import cTMDb
+            TMDb = cTMDb()
+            nbMeta = 100
+            numItem = 0
+            tmdbIDs = []    # id déjà traités
+    
+            # Recherche de nouveaux contenus
+            progress_ = progress().VScreate(addon().VSlang(30141))
+            total = min(nbMeta, len(movies))
+    
+            # préchargement des méta
+            for movie in movies:
+                numItem += 1
+                if numItem == nbMeta:
+                    break
+    
+                tmdbID = movie.get(self.TMDB, None)
+                if not tmdbID or tmdbID in tmdbIDs:
+                    numItem -= 1
+                    continue
+                tmdbIDs.append(tmdbID)
+    
+                sTitle = movie[self.TITLE]
+    
+                # si on retombe sur le contenu de l'ancien paste, on s'arrête de scanner
+                if lastMediaTitle == sTitle:
+                    break
+    
+                progress_.VSupdate(progress_, total, text=sTitle)
+    
+                sType = 'movie' if not self.CAT else movie.get(self.CAT, 'movie').replace('film', 'movie').replace('serie', 'tvshow')
+                args = (sType, sTitle)
+                kwargs = {'tmdb_id': tmdbID}
+                meta = TMDb.get_meta(*args, **kwargs)
+    
+            progress_.VSclose(progress_)
 
     def resolveLink(self, pasteBin, link):
-        if not self.movies:
-            return [(self.HEBERGEUR+link, 'ori', 'ori')]
 
-        if 'uptobox' in self.HEBERGEUR:
+        uptobox = True
+        if 'uptobox' in link:
+            uptobox = True
+        # elif not 'http' in link:
+        #     uptobox = True  # si rien de précisé, on part sur du uptobox
+        
+        # ces liens sont chiffrés, il faut les déchiffrer
+        if uptobox:
             # Recherche d'un compte premium valide
             from resources.lib.handler.premiumHandler import cPremiumHandler
             links = None
@@ -406,26 +533,27 @@ class PasteContent:
                     links = self._resolveLink(pasteBin, link)
                 if not links:
                     self.keyUpto = None
-                    self.keyReald = cPremiumHandler('realdebrid').getToken()
-                    if self.keyReald:
-                        links = self._resolveLink(pasteBin, link)
-                if not links:
-                    self.keyReald = None
                     self.keyAlld = cPremiumHandler('alldebrid').getToken()
                     if self.keyAlld:
                         links = self._resolveLink(pasteBin, link)
+                if not links:
+                    self.keyAlld = None
+                    self.keyReald = cPremiumHandler('realdebrid').getToken()
+                    if self.keyReald:
+                        links = self._resolveLink(pasteBin, link)
                         if not links:
-                            self.keyAlld = None
+                            self.keyReald = None
 
             # Un compte avec un des trois débrideurs
-            if not links and (self.keyUpto or self.keyAlld or self.keyReald):
+            if not links:# and (self.keyUpto or self.keyAlld or self.keyReald):
                 links = self._resolveLink(pasteBin, link)
             if links:
                 return links
             else:
-                dialog().VSinfo('Certains liens nécessitent un Compte Premium')
+                dialog().VSinfo('Certains liens ne sont pas disponibles')
+                return [(None, None, None)]
 
-        return [(self.HEBERGEUR+link, 'ori', 'ori')]
+        return [(link, 'ori', 'ori')]
 
     def _resolveLink(self, pasteBin, link):
 
@@ -439,6 +567,11 @@ class PasteContent:
             links, status = self._getCrypt().resolveLink(pasteBin, link, self.keyAlld, 0)
         elif self.keyReald:
             links, status = self._getCrypt().resolveLink(pasteBin, link, self.keyReald, 1)
+        elif self.movies:
+            links, status = self._getCrypt().resolveLink(pasteBin, link, self.keyReald, -1)
+        else:
+            links = [(link, "ori", "ori")]
+            status = "ok"
 
         if status != 'ok':  # Certains liens en erreur
             VSlog('Erreur : ' + str(status))
@@ -456,11 +589,15 @@ class PasteContent:
                 if lines:
                     hasMovies = True
             except Exception as e:
+                VSlog('Exception \'%s\', ID=%s, e=%s' % (SITE_IDENTIFIER, pasteBin, e))
                 pass
 
         if not hasMovies:
+            pastebinUrl = addon().getSetting('pastebin_url')
+            if not pastebinUrl:
+                pastebinUrl = URL_MAIN
             from resources.lib.handler.requestHandler import cRequestHandler
-            oRequestHandler = cRequestHandler(URL_MAIN + pasteBin)
+            oRequestHandler = cRequestHandler(pastebinUrl + pasteBin)
             oRequestHandler.setTimeout(4)
             sContent = oRequestHandler.request()
             if sContent.startswith('<'):
@@ -500,41 +637,72 @@ def load():
     oGui = cGui()
 
     oOutputParameterHandler = cOutputParameterHandler()
-    oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_MOVIES[0])
-    oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche (Films)', 'search.png', oOutputParameterHandler)
-
-    oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_SERIES[0])
-    oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche (Séries)', 'search.png', oOutputParameterHandler)
-
-    oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_ANIMS[0])
-    oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche (Animes)', 'search.png', oOutputParameterHandler)
-
-    oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_MISC[0])
-    oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche (Divers)', 'search.png', oOutputParameterHandler)
-
-    oOutputParameterHandler.addParameter('siteUrl', 'search/person')
-    oGui.addDir(SITE_IDENTIFIER, 'showSearchActor', 'Recherche (Acteurs)', 'actor.png', oOutputParameterHandler)
-
-
-#    sUrl =
+    oGui.addDir(SITE_IDENTIFIER, 'showMenuSearch', 'Rechercher', 'search.png', oOutputParameterHandler)
     oOutputParameterHandler.addParameter('siteUrl', URL_MAIN + '&numPage=1&sMedia=film')
     oGui.addDir(SITE_IDENTIFIER, 'showMenuFilms', 'Films', 'films.png', oOutputParameterHandler)
-    oGui.addDir(SITE_IDENTIFIER, 'showMenuTvShows', 'Séries', 'tv.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showMenuTvShows', 'Séries', 'series.png', oOutputParameterHandler)
     oGui.addDir(SITE_IDENTIFIER, 'showMenuMangas', 'Animes', 'animes.png', oOutputParameterHandler)
-    oGui.addDir(SITE_IDENTIFIER, 'showMenuMisc', 'Divers', 'buzz.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showMenuMisc', 'Divers', 'doc.png', oOutputParameterHandler)
 
 
     # Menu pour gérer les dossiers
     sDecoColor = addon().getSetting('deco_color')
-    oGui.addDir(SITE_IDENTIFIER, 'showMenuFolder', '[COLOR %s]Gérer les codes[/COLOR]' % sDecoColor, 'notes.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showMenuFolder', '[COLOR %s]Gérer les codes[/COLOR]' % sDecoColor, 'library.png', oOutputParameterHandler)
 
     # Menu pour gérer les paramètres
-    oGui.addDir(SITE_IDENTIFIER, 'adminContenu', '[COLOR %s]Gérer les contenus[/COLOR]' % sDecoColor, 'library.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'adminContenu', '[COLOR %s]Gérer les contenus[/COLOR]' % sDecoColor, 'tools.png', oOutputParameterHandler)
+
+    oGui.setEndOfDirectory()
+
+def showMenuSearch():
+    oGui = cGui()
+    addons = addon()
+    oOutputParameterHandler = cOutputParameterHandler()
+    oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_MOVIES[0])
+    oGui.addDir(SITE_IDENTIFIER, 'showSearch', addons.VSlang(30120), 'search-films.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', 'search/movie')
+    oGui.addDir(SITE_IDENTIFIER, 'showSearchSaga', addons.VSlang(30139), 'search-sagas.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_SERIES[0])
+    oGui.addDir(SITE_IDENTIFIER, 'showSearch', addons.VSlang(30121), 'search-series.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_ANIMS[0])
+    oGui.addDir(SITE_IDENTIFIER, 'showSearch', addons.VSlang(30122), 'search-animes.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', 'search/person')
+    oGui.addDir(SITE_IDENTIFIER, 'showSearchActor', addons.VSlang(30466), 'search-actor.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_MISC[0])
+    oGui.addDir(SITE_IDENTIFIER, 'showSearch', addons.VSlang(30410), 'search-divers.png', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
 
 def showMenu():
+    oGui = cGui()
+    addons = addon()
+
+    oInputParameterHandler = cInputParameterHandler()
+    pasteID = oInputParameterHandler.getValue('pasteID')
+    sMedia = oInputParameterHandler.getValue('sMedia')
+
+    oOutputParameterHandler = cOutputParameterHandler()
+    oOutputParameterHandler.addParameter('pasteID', pasteID) # remettre les paramètres lorsqu'on recycle oOutputParameterHandler
+    oOutputParameterHandler.addParameter('sMedia', sMedia)
+    oGui.addDir(SITE_IDENTIFIER, 'showMedia', 'Parcourir le contenu', 'vod.png', oOutputParameterHandler)
+
+    sDecoColor = addons.getSetting('deco_color')
+    oOutputParameterHandler.addParameter('pasteID', pasteID) # remettre les paramètres lorsqu'on recycle oOutputParameterHandler
+    oGui.addDir(SITE_IDENTIFIER, 'addPasteID', '[COLOR %s]Ajouter un code %s[/COLOR]' % (sDecoColor, SITE_NAME), 'add.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('pasteID', pasteID) # remettre les paramètres lorsqu'on recycle oOutputParameterHandler
+    oGui.addDir(SITE_IDENTIFIER, 'adminPasteID', '[COLOR %s]Retirer un code %s[/COLOR]' % (sDecoColor, SITE_NAME), 'trash.png', oOutputParameterHandler)
+
+    oGui.setEndOfDirectory()
+
+
+def showMedia():
     addons = addon()
     oGui = cGui()
 
@@ -542,211 +710,197 @@ def showMenu():
     pasteID = oInputParameterHandler.getValue('pasteID')
     sMedia = oInputParameterHandler.getValue('sMedia')
 
+
     pbContent = PasteContent()
     prefixID = SETTING_PASTE_ID + str(pasteID)
     pasteBin = addons.getSetting(prefixID)
     contenu = getPasteBin(pbContent, pasteBin)
-
     for numID in range(1, PASTE_PAR_GROUPE):
         pasteBin = addons.getSetting(prefixID + '_' + str(numID))
         contenu = contenu.union(getPasteBin(pbContent, pasteBin))
 
-    if not sMedia:
-        oOutputParameterHandler = cOutputParameterHandler()
 
+    if not sMedia:
+    
         cnt = contenu.intersection(['containFilms', 'containSeries', 'containAnimes', 'containDivers'])
         if len(cnt) == 1:
             showDetailMenu(pasteID, contenu)
         else:
+            oOutputParameterHandler = cOutputParameterHandler()
             if 'containFilms' in contenu:
                 oOutputParameterHandler.addParameter('pasteID', pasteID)
                 oOutputParameterHandler.addParameter('sMedia', 'film')
-                oGui.addDir(SITE_IDENTIFIER, 'showMenu', 'Films', 'films.png', oOutputParameterHandler)
-
+                oGui.addDir(SITE_IDENTIFIER, 'showMedia', 'Films', 'films.png', oOutputParameterHandler)
+    
             if 'containSeries' in contenu:
                 oOutputParameterHandler.addParameter('pasteID', pasteID)
                 oOutputParameterHandler.addParameter('sMedia', 'serie')
-                oGui.addDir(SITE_IDENTIFIER, 'showMenu', 'Séries', 'tv.png', oOutputParameterHandler)
-
+                oGui.addDir(SITE_IDENTIFIER, 'showMedia', 'Séries', 'series.png', oOutputParameterHandler)
+    
             if 'containAnimes' in contenu:
                 oOutputParameterHandler.addParameter('pasteID', pasteID)
                 oOutputParameterHandler.addParameter('sMedia', 'anime')
-                oGui.addDir(SITE_IDENTIFIER, 'showMenu', 'Animes', 'animes.png', oOutputParameterHandler)
-
+                oGui.addDir(SITE_IDENTIFIER, 'showMedia', 'Animes', 'animes.png', oOutputParameterHandler)
+    
             if 'containDivers' in contenu:
                 oOutputParameterHandler.addParameter('pasteID', pasteID)
                 oOutputParameterHandler.addParameter('sMedia', 'divers')
-                oGui.addDir(SITE_IDENTIFIER, 'showMenu', 'Divers', 'buzz.png', oOutputParameterHandler)
+                oGui.addDir(SITE_IDENTIFIER, 'showMedia', 'Divers', 'doc.png', oOutputParameterHandler)
 
-        # Menu pour ajouter un lien (hors widget)
-        if not xbmc.getCondVisibility('Window.IsActive(home)'):
-            sDecoColor = addons.getSetting('deco_color')
-            oOutputParameterHandler.addParameter('pasteID', pasteID) # remettre les paramètres lorsqu'on recycle oOutputParameterHandler
-            oGui.addDir(SITE_IDENTIFIER, 'addPasteID', '[COLOR %s]Ajouter un code %s[/COLOR]' % (sDecoColor, SITE_NAME), 'notes.png', oOutputParameterHandler)
-
-            oOutputParameterHandler.addParameter('pasteID', pasteID) # remettre les paramètres lorsqu'on recycle oOutputParameterHandler
-            oGui.addDir(SITE_IDENTIFIER, 'adminPasteID', '[COLOR %s]Retirer un code %s[/COLOR]' % (sDecoColor, SITE_NAME), 'trash.png', oOutputParameterHandler)
-
-    elif 'film' in sMedia:
-        contenu.discard('containSeries')
-        contenu.discard('containAnimes')
-        contenu.discard('containDivers')
-        showDetailMenu(pasteID, contenu)
-    elif 'serie' in sMedia:
-        contenu.discard('containFilms')
-        contenu.discard('containAnimes')
-        contenu.discard('containDivers')
-        showDetailMenu(pasteID, contenu)
-    elif 'anime' in sMedia:
-        contenu.discard('containFilms')
-        contenu.discard('containSeries')
-        contenu.discard('containDivers')
-        showDetailMenu(pasteID, contenu)
-    elif 'divers' in sMedia:
-        contenu.discard('containFilms')
-        contenu.discard('containSeries')
-        contenu.discard('containAnimes')
-        showDetailMenu(pasteID, contenu)
+    else:
+        if 'film' in sMedia:
+            contenu.discard('containSeries')
+            contenu.discard('containAnimes')
+            contenu.discard('containDivers')
+            showDetailMenu(pasteID, contenu)
+        elif 'serie' in sMedia:
+            contenu.discard('containFilms')
+            contenu.discard('containAnimes')
+            contenu.discard('containDivers')
+            showDetailMenu(pasteID, contenu)
+        elif 'anime' in sMedia:
+            contenu.discard('containFilms')
+            contenu.discard('containSeries')
+            contenu.discard('containDivers')
+            showDetailMenu(pasteID, contenu)
+        elif 'divers' in sMedia:
+            contenu.discard('containFilms')
+            contenu.discard('containSeries')
+            contenu.discard('containAnimes')
+            showDetailMenu(pasteID, contenu)
 
     oGui.setEndOfDirectory()
 
 
 def showDetailMenu(pasteID, contenu):
     oGui = cGui()
+    addons = addon()
 
     sUrl = URL_MAIN + '&numPage=1'  # + pasteBin
     oOutputParameterHandler = cOutputParameterHandler()
     if 'containFilms' in contenu:
         searchUrl = URL_MAIN + '&pasteID=' + pasteID + '&sMedia=film&sSearch='
         oOutputParameterHandler.addParameter('siteUrl', searchUrl)
-        oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche (Films)', 'search.png', oOutputParameterHandler)
-
-        oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&sYear=2022&pasteID=' + pasteID)
-        oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Films (Nouveautés)', 'news.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showSearch', addons.VSlang(30076), 'search.png', oOutputParameterHandler)
 
         oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&bNews=True&pasteID=' + pasteID)
-        oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Films (Derniers ajouts)', 'news.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30134), 'added.png', oOutputParameterHandler)
+
+        oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&sYear=2026&pasteID=' + pasteID)
+        oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30101), 'news.png', oOutputParameterHandler)
 
         if 'containFilmGenres' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showGenres', 'Films (Genres)', 'genres.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showGenres', addons.VSlang(30105), 'genres.png', oOutputParameterHandler)
 
         if 'containFilmGroupes' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showGroupes', 'Films (Listes)', 'listes.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showGroupes', addons.VSlang(30123), 'listes.png', oOutputParameterHandler)
 
         if 'containFilmSaga' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showSaga', 'Films (Saga)', 'genres.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showSaga', addons.VSlang(30139), 'saga.png', oOutputParameterHandler)
 
         if 'containFilmYear' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showYears', 'Films (Par années)', 'annees.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showYears', addons.VSlang(30106), 'annees.png', oOutputParameterHandler)
 
         if 'containFilmRes' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showResolution', 'Films (Par résolutions)', 'hd.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showResolution', addons.VSlang(30161), 'hd.png', oOutputParameterHandler)
 
         if 'containFilmNetwork' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showNetwork', 'Films (Par diffuseurs)', 'host.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showNetwork', addons.VSlang(30467), 'diffuseur.png', oOutputParameterHandler)
 
         oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&pasteID=' + pasteID)
-        oGui.addDir(SITE_IDENTIFIER, 'alphaList', 'Films (Ordre alphabétique)', 'az.png', oOutputParameterHandler)
-
-        if 'containFilmReal' in contenu:
-            oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showRealisateur', 'Films (Par réalisateurs)', 'actor.png', oOutputParameterHandler)
-
-        if 'containFilmCast' in contenu:
-            oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showCast', 'Films (Par acteurs)', 'actor.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'alphaList', addons.VSlang(30111), 'az.png', oOutputParameterHandler)
 
         oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&bRandom=True&pasteID=' + pasteID)
-        oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Films (Aléatoires)', 'listes.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30162), 'random.png', oOutputParameterHandler)
 
     if 'containSeries' in contenu:
         searchUrl = URL_MAIN + '&pasteID=' + pasteID + '&sMedia=serie&sSearch='
         oOutputParameterHandler.addParameter('siteUrl', searchUrl)
-        oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche (Séries)', 'search.png', oOutputParameterHandler)
-
-        oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie&sYear=2022&pasteID=' + pasteID)
-        oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Séries (Nouveautés)', 'news.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showSearch', addons.VSlang(30076), 'search.png', oOutputParameterHandler)
 
         oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie&bNews=True&pasteID=' + pasteID)
-        oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Séries (Derniers ajouts)', 'news.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30134), 'added.png', oOutputParameterHandler)
+
+        oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie&sYear=2026&pasteID=' + pasteID)
+        oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30101), 'news.png', oOutputParameterHandler)
 
         if 'containSerieGenres' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showGenres', 'Séries (Genres)', 'genres.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showGenres', addons.VSlang(30105), 'genres.png', oOutputParameterHandler)
 
         if 'containSerieGroupes' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showGroupes', 'Séries (Listes)', 'listes.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showGroupes', addons.VSlang(30123), 'listes.png', oOutputParameterHandler)
 
         if 'containSerieNetwork' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showNetwork', 'Séries (Par diffuseurs)', 'host.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showNetwork', addons.VSlang(30467), 'diffuseur.png', oOutputParameterHandler)
 
         if 'containSerieYear' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showYears', 'Séries (Par années)', 'annees.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showYears', addons.VSlang(30106), 'annees.png', oOutputParameterHandler)
 
         oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie&pasteID=' + pasteID)
-        oGui.addDir(SITE_IDENTIFIER, 'alphaList', 'Séries (Ordre alphabétique)', 'az.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'alphaList', addons.VSlang(30111), 'az.png', oOutputParameterHandler)
 
         oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie&bRandom=True&pasteID=' + pasteID)
-        oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Séries (Aléatoires)', 'listes.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30162), 'random.png', oOutputParameterHandler)
 
     if 'containAnimes' in contenu:
         searchUrl = URL_MAIN + '&pasteID=' + pasteID + '&sMedia=anime&sSearch='
         oOutputParameterHandler.addParameter('siteUrl', searchUrl)
-        oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche (Animes)', 'search.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showSearch', addons.VSlang(30076), 'search.png', oOutputParameterHandler)
 
         oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime&bNews=True&pasteID=' + pasteID)
-        oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Animes (Derniers ajouts)', 'news.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30134), 'added.png', oOutputParameterHandler)
 
         if 'containAnimeGenres' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showGenres', 'Animes (Genres)', 'genres.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showGenres', addons.VSlang(30105), 'genres.png', oOutputParameterHandler)
 
         if 'containAnimeGroupes' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showGroupes', 'Animes (Listes)', 'listes.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showGroupes', addons.VSlang(30123), 'listes.png', oOutputParameterHandler)
 
-        if 'containAnimeNetwork' in contenu:
-            oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showNetwork', 'Animes (Par diffuseurs)', 'host.png', oOutputParameterHandler)
+        # if 'containAnimeNetwork' in contenu:
+        #     oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime&pasteID=' + pasteID)
+        #     oGui.addDir(SITE_IDENTIFIER, 'showNetwork', addons.VSlang(30467), 'diffuseur.png', oOutputParameterHandler)
 
         if 'containAnimeYear' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showYears', 'Animes (Par années)', 'annees.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showYears', addons.VSlang(30106), 'annees.png', oOutputParameterHandler)
 
         oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime&pasteID=' + pasteID)
-        oGui.addDir(SITE_IDENTIFIER, 'alphaList', 'Animes (Ordre alphabétique)', 'az.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'alphaList', addons.VSlang(30111), 'az.png', oOutputParameterHandler)
 
     if 'containDivers' in contenu:
         searchUrl = URL_MAIN + '&pasteID=' + pasteID + '&sMedia=divers&sSearch='
         oOutputParameterHandler.addParameter('siteUrl', searchUrl)
-        oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche (Divers)', 'search.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showSearch', addons.VSlang(30076), 'search.png', oOutputParameterHandler)
 
         oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=divers&pasteID=' + pasteID)
-        oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Divers (Derniers ajouts)', 'news.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30134), 'added.png', oOutputParameterHandler)
 
         if 'containDiversGenres' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=divers&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showGenres', 'Divers (Catégories)', 'genres.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showGenres', addons.VSlang(30105), 'genres.png', oOutputParameterHandler)
 
         if 'containDiversGroupes' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=divers&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showGroupes', 'Divers (Listes)', 'listes.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showGroupes', addons.VSlang(30123), 'listes.png', oOutputParameterHandler)
 
         if 'containDiversYear' in contenu:
             oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=divers&pasteID=' + pasteID)
-            oGui.addDir(SITE_IDENTIFIER, 'showYears', 'Divers (Par années)', 'annees.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showYears', addons.VSlang(30106), 'annees.png', oOutputParameterHandler)
 
         oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=divers&pasteID=' + pasteID)
-        oGui.addDir(SITE_IDENTIFIER, 'alphaList', 'Divers (Ordre alphabétique)', 'az.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'alphaList', addons.VSlang(30111), 'az.png', oOutputParameterHandler)
 
 
 # Etablir les menus en fonction du contenu
@@ -764,54 +918,55 @@ def getPasteBin(pbContent, pasteBin):
 
     # Calculer les menus
     for movie in movies:
-        if pbContent.CAT == -1 or 'film' in movie[pbContent.CAT]:
+        catMovie = movie.get(pbContent.CAT, 'film') if pbContent.CAT else 'film'
+        if catMovie == 'film':
             containList.add('containFilms')
-            if pbContent.GENRES >= 0 and len(movie[pbContent.GENRES].strip()) > 2:
+            if movie.get(pbContent.GENRES, None):
                 containList.add('containFilmGenres')
-            if pbContent.GROUPES >= 0 and len(movie[pbContent.GROUPES].replace('[', '').replace(']', '').strip()) > 0:
+            if movie.get(pbContent.GROUPES, None):
                 containList.add('containFilmGroupes')
-            if pbContent.YEAR >= 0 and len(movie[pbContent.YEAR].strip()) > 1:
+            if movie.get(pbContent.YEAR, None):
                 containList.add('containFilmYear')
-            if not noResList and pbContent.RES >= 0 and len(movie[pbContent.RES].replace('[', '').replace(']', '').replace(',', '').strip()) > 0:
+            if not noResList and movie.get(pbContent.RES, None):
                 containList.add('containFilmRes')
-            if pbContent.DIRECTOR >= 0 and len(movie[pbContent.DIRECTOR].replace('[', '').replace(']', '').replace(',', '').strip()) > 0:
+            if movie.get(pbContent.DIRECTOR, None):
                 containList.add('containFilmReal')
-            if pbContent.CAST >= 0 and len(movie[pbContent.CAST].replace('[', '').replace(']', '').replace(',', '').strip()) > 0:
+            if movie.get(pbContent.CAST, None):
                 containList.add('containFilmCast')
-            if pbContent.SAISON >= 0 and len(movie[pbContent.SAISON].strip()) > 0:
+            if movie.get(pbContent.SAISON, None):
                 containList.add('containFilmSaga')
-            if pbContent.NETWORK >= 0 and len(movie[pbContent.NETWORK].replace('[', '').replace(']', '').strip()) > 0:
+            if movie.get(pbContent.NETWORK, None):
                 containList.add('containFilmNetwork')
 
-        elif 'serie' in movie[pbContent.CAT]:
+        elif catMovie == 'serie':
             containList.add('containSeries')
-            if pbContent.GENRES >= 0 and len(movie[pbContent.GENRES].strip()) > 2:
+            if movie.get(pbContent.GENRES, None):
                 containList.add('containSerieGenres')
-            if pbContent.GROUPES >= 0 and len(movie[pbContent.GROUPES].replace('[', '').replace(']', '').strip()) > 0:
+            if movie.get(pbContent.GROUPES, None):
                 containList.add('containSerieGroupes')
-            if pbContent.NETWORK >=0 and len(movie[pbContent.NETWORK].replace('[', '').replace(']', '').strip()) > 0:
+            if movie.get(pbContent.NETWORK, None):
                 containList.add('containSerieNetwork')
-            if pbContent.YEAR >= 0 and len(movie[pbContent.YEAR].strip()) > 1:
+            if movie.get(pbContent.YEAR, None):
                 containList.add('containSerieYear')
 
-        elif 'anime' in movie[pbContent.CAT]:
+        elif catMovie == 'anime':
             containList.add('containAnimes')
-            if pbContent.GENRES >= 0 and len(movie[pbContent.GENRES].strip()) > 2:
+            if movie.get(pbContent.GENRES, None):
                 containList.add('containAnimeGenres')
-            if pbContent.GROUPES >= 0 and len(movie[pbContent.GROUPES].replace('[', '').replace(']', '').strip()) > 0:
+            if movie.get(pbContent.GROUPES, None):
                 containList.add('containAnimeGroupes')
-            if pbContent.NETWORK >=0 and len(movie[pbContent.NETWORK].replace('[', '').replace(']', '').strip()) > 0:
+            if movie.get(pbContent.NETWORK, None):
                 containList.add('containAnimeNetwork')
-            if pbContent.YEAR >= 0 and len(movie[pbContent.YEAR].strip()) > 1:
+            if movie.get(pbContent.YEAR, None):
                 containList.add('containAnimeYear')
 
-        elif 'divers' in movie[pbContent.CAT]:
+        elif catMovie == 'divers':
             containList.add('containDivers')
-            if pbContent.GENRES >= 0 and len(movie[pbContent.GENRES].strip()) > 2:
+            if movie.get(pbContent.GENRES, None):
                 containList.add('containDiversGenres')
-            if pbContent.YEAR >= 0 and len(movie[pbContent.YEAR].strip()) > 1:
+            if movie.get(pbContent.YEAR, None):
                 containList.add('containDiversYear')
-            if pbContent.GROUPES >= 0 and len(movie[pbContent.GROUPES].replace('[', '').replace(']', '').strip()) > 0:
+            if movie.get(pbContent.GROUPES, None):
                 containList.add('containDiversGroupes')
     return containList
 
@@ -830,60 +985,59 @@ def showMenuFilms():
 
     # oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_MOVIES[0])
     oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sSearch=')
-    oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche (Films)', 'search.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showSearch', "%s - %s" % (addons.VSlang(30076), addons.VSlang(30120)), 'search-films.png', oOutputParameterHandler)
+
+    if not sRes:
+        oOutputParameterHandler.addParameter('siteUrl', 'search/movie')
+        oGui.addDir(SITE_IDENTIFIER, 'showSearchSaga', "%s - %s" % (addons.VSlang(30076), addons.VSlang(30139)), 'search-sagas.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', sUrl + '&bNews=True')
-    oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Films (Derniers ajouts)', 'news.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30134), 'added.png', oOutputParameterHandler)
 
     if not sRes:
-        oOutputParameterHandler.addParameter('siteUrl', 'movie/now_playing')
-        oGui.addDir(SITE_IDENTIFIER, 'showTMDB', addons.VSlang(30426), 'news.png', oOutputParameterHandler)
-        # oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&sYear=2022')
-        # oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Films (Nouveautés)', 'news.png', oOutputParameterHandler)
+        oOutputParameterHandler.addParameter('siteUrl', MOVIE_NEWS[0])
+        # oOutputParameterHandler.addParameter('siteUrl', 'movie/now_playing')
+        oGui.addDir(SITE_IDENTIFIER, MOVIE_NEWS[1], addons.VSlang(30101), 'news.png', oOutputParameterHandler)
+        # oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film&sYear=2026')
+        # oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30101), 'news.png', oOutputParameterHandler)
 
-        oOutputParameterHandler.addParameter('siteUrl', 'movie/popular')
-        oGui.addDir(SITE_IDENTIFIER, 'showTMDB', addons.VSlang(30425), 'comments.png', oOutputParameterHandler)
+        oOutputParameterHandler.addParameter('siteUrl', MOVIE_VIEWS[0])
+        oGui.addDir(SITE_IDENTIFIER, MOVIE_VIEWS[1], addons.VSlang(30102), 'popular.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', sUrl)
-    oGui.addDir(SITE_IDENTIFIER, 'showGroupes', 'Films (Listes)', 'listes.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showGroupes', addons.VSlang(30123), 'listes.png', oOutputParameterHandler)
 
     if not sRes:
-        oOutputParameterHandler.addParameter('siteUrl', 'genre/movie/list')
-        oGui.addDir(SITE_IDENTIFIER, 'showGenreMovieTMDB', addons.VSlang(30428), 'genres.png', oOutputParameterHandler)
-    else:
-        oOutputParameterHandler.addParameter('siteUrl', sUrl)
-        oGui.addDir(SITE_IDENTIFIER, 'showGenreMovie', addons.VSlang(30428), 'genres.png', oOutputParameterHandler)
+        oOutputParameterHandler.addParameter('siteUrl', MOVIE_GENRES[0])
+        oGui.addDir(SITE_IDENTIFIER, MOVIE_GENRES[1], addons.VSlang(30428), 'genres.png', oOutputParameterHandler)
+    # else:
+    #     oOutputParameterHandler.addParameter('siteUrl', MOVIE_GENRES[0])
+    #     oGui.addDir(SITE_IDENTIFIER, 'showGenreMovie', addons.VSlang(30428), 'genres.png', oOutputParameterHandler)
 
-    if not sRes:
-        oOutputParameterHandler.addParameter('siteUrl', sUrl)
-        oGui.addDir(SITE_IDENTIFIER, 'showSaga', 'Films (Saga)', 'genres.png', oOutputParameterHandler)
+    # if not sRes:
+    #     oOutputParameterHandler.addParameter('siteUrl', sUrl)
+    #     oGui.addDir(SITE_IDENTIFIER, 'showSaga', 'Films (Saga)', 'saga.png', oOutputParameterHandler)
 
     if not sRes:
         oOutputParameterHandler.addParameter('siteUrl', 'movie/top_rated')
-        oGui.addDir(SITE_IDENTIFIER, 'showTMDB', addons.VSlang(30427), 'star.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showTMDB', addons.VSlang(30104), 'notes.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', sUrl)
-    oGui.addDir(SITE_IDENTIFIER, 'showYears', 'Films (Par années)', 'annees.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showYears', addons.VSlang(30106), 'annees.png', oOutputParameterHandler)
 
     if not sRes:
         oOutputParameterHandler.addParameter('siteUrl', sUrl)
-        oGui.addDir(SITE_IDENTIFIER, 'showResolution', 'Films (Par résolutions)', 'hd.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showResolution', addons.VSlang(30161), 'hd.png', oOutputParameterHandler)
 
     # oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=film')
-    # oGui.addDir(SITE_IDENTIFIER, 'showNetwork', 'Films (Par diffuseurs)', 'host.png', oOutputParameterHandler)
+    # oGui.addDir(SITE_IDENTIFIER, 'showNetwork', addons.VSlang(30467), 'diffuseur.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', sUrl)
-    oGui.addDir(SITE_IDENTIFIER, 'alphaList', 'Films (Ordre alphabétique)', 'az.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'alphaList', addons.VSlang(30111), 'az.png', oOutputParameterHandler)
 
     if not sRes:
-        oOutputParameterHandler.addParameter('siteUrl', sUrl)
-        oGui.addDir(SITE_IDENTIFIER, 'showRealisateur', 'Films (Par réalisateurs)', 'actor.png', oOutputParameterHandler)
-
-        oOutputParameterHandler.addParameter('siteUrl', sUrl)
-        oGui.addDir(SITE_IDENTIFIER, 'showCast', 'Films (Par acteurs)', 'actor.png', oOutputParameterHandler)
-
         oOutputParameterHandler.addParameter('siteUrl', sUrl + '&bRandom=True')
-        oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Films (Aléatoires)', 'listes.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30162), 'random.png', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -891,105 +1045,107 @@ def showMenuFilms():
 def showMenuTvShows():
     oGui = cGui()
     addons = addon()
-    sUrl = URL_MAIN + '&numPage=1'
+    sUrl = URL_MAIN + '&sMedia=serie&numPage=1'
 
     oOutputParameterHandler = cOutputParameterHandler()
 
     oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_SERIES[0])
-    oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche (Séries)', 'search.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showSearch', addons.VSlang(30076), 'search-series.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie&bNews=True')
-    oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Séries (Derniers ajouts)', 'news.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&bNews=True')
+    oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30134), 'added.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie&sYear=2022')
-    oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Séries (Nouveautés)', 'news.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', SERIE_NEWS[0])#tv/on_the_air')
+    oGui.addDir(SITE_IDENTIFIER, SERIE_NEWS[1], addons.VSlang(30101), 'news.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', 'tv/popular')
-    oGui.addDir(SITE_IDENTIFIER, 'showTMDB', addons.VSlang(30429), 'comments.png', oOutputParameterHandler)
+    # oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sYear=2026')
+    # oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30101), 'news.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie')
-    oGui.addDir(SITE_IDENTIFIER, 'showGroupes', 'Séries (Listes)', 'listes.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', SERIE_VIEWS[0])
+    oGui.addDir(SITE_IDENTIFIER, SERIE_VIEWS[1], addons.VSlang(30102), 'popular.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', sUrl)
+    oGui.addDir(SITE_IDENTIFIER, 'showGroupes', addons.VSlang(30123), 'listes.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', 'genre/tv/list')
-    oGui.addDir(SITE_IDENTIFIER, 'showGenreTV', addons.VSlang(30432), 'genres.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showGenreTV', addons.VSlang(30105), 'genres.png', oOutputParameterHandler)
 
-    # oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie')
-    # oGui.addDir(SITE_IDENTIFIER, 'showGenres', 'Séries (Genres)', 'genres.png', oOutputParameterHandler)
+    # oOutputParameterHandler.addParameter('siteUrl', sUrl)
+    # oGui.addDir(SITE_IDENTIFIER, 'showGenres', addons.VSlang(30105), 'genres.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie')
-    oGui.addDir(SITE_IDENTIFIER, 'showNetwork', 'Séries (Par diffuseurs)', 'host.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl)
+    oGui.addDir(SITE_IDENTIFIER, 'showNetwork', addons.VSlang(30467), 'diffuseur.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', 'tv/on_the_air')
-    oGui.addDir(SITE_IDENTIFIER, 'showTMDB', addons.VSlang(30430), 'series.png', oOutputParameterHandler)
+    # oOutputParameterHandler.addParameter('siteUrl', 'tv/top_rated')
+    # oGui.addDir(SITE_IDENTIFIER, 'showTMDB', addons.VSlang(30104), 'popular.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', 'tv/top_rated')
-    oGui.addDir(SITE_IDENTIFIER, 'showTMDB', addons.VSlang(30431), 'star.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl)
+    oGui.addDir(SITE_IDENTIFIER, 'showYears', addons.VSlang(30106), 'annees.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie')
-    oGui.addDir(SITE_IDENTIFIER, 'showYears', 'Séries (Par années)', 'annees.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl)
+    oGui.addDir(SITE_IDENTIFIER, 'alphaList', addons.VSlang(30111), 'az.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie')
-    oGui.addDir(SITE_IDENTIFIER, 'alphaList', 'Séries (Ordre alphabétique)', 'az.png', oOutputParameterHandler)
-
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=serie&bRandom=True')
-    oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Séries (Aléatoires)', 'listes.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&bRandom=True')
+    oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30162), 'random.png', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
 
 def showMenuMangas():
     oGui = cGui()
-    sUrl = URL_MAIN + '&numPage=1'
+    addons = addon()
+    sUrl = URL_MAIN + '&sMedia=anime&numPage=1'
 
     oOutputParameterHandler = cOutputParameterHandler()
 
     oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_ANIMS[0])
-    oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche (Animes)', 'search.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showSearch', addons.VSlang(30076), 'search-animes.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime&bNews=True')
-    oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Animes (Derniers ajouts)', 'news.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&bNews=True')
+    oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30134), 'added.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime&sYear=2022')
-    oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Animes (Nouveautés)', 'news.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sYear=2026')
+    oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30101), 'news.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime')
-    oGui.addDir(SITE_IDENTIFIER, 'showGroupes', 'Animes (Listes)', 'listes.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl)
+    oGui.addDir(SITE_IDENTIFIER, 'showGroupes', addons.VSlang(30123), 'listes.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime')
-    oGui.addDir(SITE_IDENTIFIER, 'showNetwork', 'Animes (Par diffuseurs)', 'host.png', oOutputParameterHandler)
+    # oOutputParameterHandler.addParameter('siteUrl', sUrl)
+    # oGui.addDir(SITE_IDENTIFIER, 'showNetwork', addons.VSlang(30467), 'diffuseur.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime')
-    oGui.addDir(SITE_IDENTIFIER, 'showYears', 'Animes (Par années)', 'annees.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl)
+    oGui.addDir(SITE_IDENTIFIER, 'showYears', addons.VSlang(30106), 'annees.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime')
-    oGui.addDir(SITE_IDENTIFIER, 'alphaList', 'Animes (Ordre alphabétique)', 'az.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl)
+    oGui.addDir(SITE_IDENTIFIER, 'alphaList', addons.VSlang(30111), 'az.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=anime&bRandom=True')
-    oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Animes (Aléatoires)', 'listes.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&bRandom=True')
+    oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30162), 'random.png', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
 
 def showMenuMisc():
     oGui = cGui()
-    sUrl = URL_MAIN + '&numPage=1'
+    addons = addon()
+    sUrl = URL_MAIN + '&sMedia=divers&numPage=1'
 
     oOutputParameterHandler = cOutputParameterHandler()
 
     oOutputParameterHandler.addParameter('siteUrl', URL_SEARCH_MISC[0])
-    oGui.addDir(SITE_IDENTIFIER, 'showSearch', 'Recherche (Divers)', 'search.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showSearch', addons.VSlang(30076), 'search-divers.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=divers')
-    oGui.addDir(SITE_IDENTIFIER, 'showMovies', 'Divers (Derniers ajouts)', 'news.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl)
+    oGui.addDir(SITE_IDENTIFIER, 'showMovies', addons.VSlang(30134), 'added.png', oOutputParameterHandler)
 
-    # oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=divers')
+    # oOutputParameterHandler.addParameter('siteUrl', sUrl)
     # oGui.addDir(SITE_IDENTIFIER, 'showGenres', 'Divers (Catégories)', 'genres.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=divers')
-    oGui.addDir(SITE_IDENTIFIER, 'showGroupes', 'Divers (Listes)', 'listes.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl)
+    oGui.addDir(SITE_IDENTIFIER, 'showGroupes', addons.VSlang(30123), 'listes.png', oOutputParameterHandler)
 
-    oOutputParameterHandler.addParameter('siteUrl', sUrl + '&sMedia=divers')
-    oGui.addDir(SITE_IDENTIFIER, 'alphaList', 'Divers (Ordre alphabétique)', 'az.png', oOutputParameterHandler)
+    oOutputParameterHandler.addParameter('siteUrl', sUrl)
+    oGui.addDir(SITE_IDENTIFIER, 'alphaList', addons.VSlang(30111), 'az.png', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -1019,7 +1175,7 @@ def showMenuFolder():
         oGuiElement.setSiteName(SITE_IDENTIFIER)
         oGuiElement.setFunction('showMenu')
         oGuiElement.setTitle(pasteLabel)
-        oGuiElement.setIcon("mark.png")
+        oGuiElement.setIcon("library.png")
         oGuiElement.setMeta(0)
 
         oOutputParameterHandler.addParameter('pasteID', pasteID)
@@ -1032,7 +1188,7 @@ def showMenuFolder():
         sDecoColor = addons.getSetting('deco_color')
 
         # Menu pour ajouter un dossier
-        oGui.addDir(SITE_IDENTIFIER, 'addPasteName', '[COLOR %s]Ajouter un dossier[/COLOR]' % sDecoColor, 'notes.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'addPasteName', '[COLOR %s]Ajouter un dossier[/COLOR]' % sDecoColor, 'add.png', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -1046,7 +1202,7 @@ def showGenreMovieTMDB():
     oInputParameterHandler = cInputParameterHandler()
     sUrl = oInputParameterHandler.getValue('siteUrl')
 
-    result = grab.getUrl(sUrl)
+    result = grab.getUrl('genre/movie/list')
     total = len(result)
     if total > 0:
         bMatrix = isMatrix()
@@ -1056,9 +1212,9 @@ def showGenreMovieTMDB():
 
             if not bMatrix:
                 sTitle = sTitle.encode("utf-8")
-            sUrl = 'genre/' + str(sId) + '/movies'
             oOutputParameterHandler.addParameter('siteUrl', sUrl)
-            oGui.addDir(SITE_IDENTIFIER, 'showTMDB', str(sTitle), 'genres.png', oOutputParameterHandler)
+            oOutputParameterHandler.addParameter('sMovieTitle', sId)
+            oGui.addGenre(SITE_IDENTIFIER, 'showMoviesGenres', str(sTitle), oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -1076,11 +1232,12 @@ def showGenreMovie():
         bMatrix = isMatrix()
         oOutputParameterHandler = cOutputParameterHandler()
         for genre in result['genres']:
-            sId, sTitle = str(genre['id']), genre['name']
+            sGenre, sTitle = str(genre['id']), genre['name']
             if not bMatrix:
                 sTitle = sTitle.encode("utf-8")
-            oOutputParameterHandler.addParameter('siteUrl', siteUrl + '&sGenre=' + sId)
-            oGui.addDir(SITE_IDENTIFIER, 'showMovies', sTitle, 'genres.png', oOutputParameterHandler)
+            oOutputParameterHandler.addParameter('siteUrl', siteUrl)
+            oOutputParameterHandler.addParameter('sMovieTitle', sGenre)
+            oGui.addGenre(SITE_IDENTIFIER, 'showMoviesGenres', sTitle, oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -1102,12 +1259,40 @@ def showGenreTV():
             if not bMatrix:
                 sTitle = sTitle.encode("utf-8")
             oOutputParameterHandler.addParameter('siteUrl', siteUrl + '&sGenre=' + sId)
-            oGui.addDir(SITE_IDENTIFIER, 'showMovies', sTitle, 'genres.png', oOutputParameterHandler)
+            oGui.addGenre(SITE_IDENTIFIER, 'showMovies', sTitle, oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
 
-def showTMDB():
+def showMoviesNews():
+    term = 'with_original_language=en|fr'
+    term += '&sort_by=primary_release_date.desc'
+    term += '&without_genres=99'
+    term += '&vote_count.gte=50'
+    showTMDB(term)
+
+def showMoviesViews():
+    term = 'with_original_language=en|fr'
+    term += '&sort_by=popularity.desc'
+    term += '&primary_release_date.gte=2024-06-30'
+    term += '&without_genres=99'
+    term += '&vote_count.gte=300'
+    showTMDB(term)
+
+def showMoviesGenres():
+    oInputParameterHandler = cInputParameterHandler()
+    sGenre = oInputParameterHandler.getValue('sMovieTitle')
+    term = 'with_original_language=en|fr'
+    term += '&sort_by=primary_release_date.desc'
+    term += '&with_genres=' + sGenre
+    term += '&vote_count.gte=50'
+    showTMDB(term)
+
+def showTmdbSeries():
+    term = 'with_original_language=en|fr'
+    showTMDB(term)
+
+def showTMDB(paramTerm = ''):
     from resources.lib.tmdb import cTMDb
     grab = cTMDb()
     oGui = cGui()
@@ -1115,29 +1300,33 @@ def showTMDB():
 
     oInputParameterHandler = cInputParameterHandler()
     siteUrl = oInputParameterHandler.getValue('siteUrl')
+    term = oInputParameterHandler.getValue('term')
+    # Vignette : prend 'sThumb' depuis la query-string si fourni, sinon image par défaut (évite NameError quand le param manque).
+    sThumbParam = oInputParameterHandler.getValue('sThumb')
+    if not term:
+        term = paramTerm
     numPage = oInputParameterHandler.getValue('numPage')
     if not numPage:
         numPage = 1
     numPage = int(numPage)
 
-    term = ''
-
+    
     result = grab.getUrl(siteUrl, numPage, term)
     total = len(result)
-
     results = None
-    if 'cast' in result:
-        sMedia = 'film'
-        sType = 'person'
-        results = result['cast']
-    elif 'results' in result:
-        sMedia = 'film' if 'movie' in siteUrl else 'serie'
-        sType = 'movie' if 'movie' in siteUrl else 'tvshow'
-        results = result['results']
+    if total > 0:
+        if 'cast' in result:
+            sMedia = 'film'
+            sType = 'person'
+            results = result['cast']
+        elif 'results' in result:
+            sMedia = 'film' if 'movie' in siteUrl else 'serie'
+            sType = 'movie' if 'movie' in siteUrl else 'tvshow'
+            results = result['results']
+        total = len(results) if results else 0
 
     if total > 0 and results:
         bMatrix = isMatrix()
-        total = len(results)
         tmdbIds = {}
         for data in results:
             tmdbIds[data['id']] = data['title'] if 'title' in data else data['name']
@@ -1157,8 +1346,8 @@ def showTMDB():
 
         # filmographie triée par date
         if sType == 'person':
-            if pbContent.YEAR >= 0:
-                movies = sorted(movies, key=lambda line: line[pbContent.YEAR], reverse=True)
+            if pbContent.YEAR:
+                movies = sorted(movies, key=lambda line: line.get(pbContent.YEAR, '0'), reverse=True)
 
         progress_ = progress().VScreate(SITE_NAME)
         oOutputParameterHandler = cOutputParameterHandler()
@@ -1166,9 +1355,9 @@ def showTMDB():
         for movie in movies:
             # l'ID TMDB
             sTmdbId = None
-            if pbContent.TMDB == -1:
+            if not pbContent.TMDB:
                 continue
-            sTmdbId = movie[pbContent.TMDB].strip()
+            sTmdbId = movie.get(pbContent.TMDB, None)
             if not sTmdbId:
                 continue
 
@@ -1200,14 +1389,17 @@ def showTMDB():
             if sTmdbId:
                 oOutputParameterHandler.addParameter('sTmdbId', sTmdbId)  # Utilisé par TMDB
 
+            # Utiliser une vignette si transmise (facultatif - pour player tmdb-helper)
+            thumbToUse = sThumbParam if sThumbParam else 'no-image.png'
+
             if sMedia == 'serie':
-                oGui.addTV(SITE_IDENTIFIER, 'showSerieSaisons', sDisplayTitle, 'series.png', '', '', oOutputParameterHandler)
+                oGui.addTV(SITE_IDENTIFIER, 'showSerieSaisons', sDisplayTitle, thumbToUse, '', '', oOutputParameterHandler)
             elif sMedia == 'anime':
-                oGui.addAnime(SITE_IDENTIFIER, 'showSerieSaisons', sDisplayTitle, 'animes.png', '', '', oOutputParameterHandler)
+                oGui.addAnime(SITE_IDENTIFIER, 'showSerieSaisons', sDisplayTitle, thumbToUse, '', '', oOutputParameterHandler)
             elif sMedia == 'divers':
-                oGui.addMisc(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, 'doc.png', '', '', oOutputParameterHandler)
+                oGui.addMisc(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, thumbToUse, '', '', oOutputParameterHandler)
             else:
-                oGui.addMovie(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, 'films.png', '', '', oOutputParameterHandler)
+                oGui.addMovie(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, thumbToUse, '', '', oOutputParameterHandler)
 
             if len(tmdbIds) == 0:
                 break
@@ -1218,6 +1410,7 @@ def showTMDB():
             numPage += 1
             oOutputParameterHandler = cOutputParameterHandler()
             oOutputParameterHandler.addParameter('siteUrl', siteUrl)
+            oOutputParameterHandler.addParameter('term', term)
             oOutputParameterHandler.addParameter('numPage', numPage)
             oGui.addNext(SITE_IDENTIFIER, 'showTMDB', 'Page ' + str(numPage), oOutputParameterHandler)
 
@@ -1231,11 +1424,97 @@ def showSearch():
     sUrl = oInputParameterHandler.getValue('siteUrl')
 
     sSearchText = oGui.showKeyBoard()
-    if sSearchText != False:
+    if sSearchText:
         sUrl += Quote(sSearchText)
 
         showMovies(sUrl)
         oGui.setEndOfDirectory()
+
+def showSearchSaga():
+    oGui = cGui()
+
+    sSearchText = oGui.showKeyBoard()
+    if sSearchText:
+        showSagas(sSearchText.replace(' ', '+'))
+        # oGui.setEndOfDirectory()
+        return
+
+def showSagas(sSearch=''):
+    from resources.lib.tmdb import cTMDb
+    oGui = cGui()
+    grab = cTMDb()
+
+    result = grab.getUrl('search/collection', 1, 'query=' + sSearch)
+    try:
+        total = len(result)
+        if total > 0:
+            for i in result['results']:
+                # Mise en forme des infos (au format meta imdb)
+                i = grab._format(i, '', "movie")
+
+                sId, sTitle, sGenre, sThumb, sFanart, sDesc, sYear = i['tmdb_id'], i['title'], i['genre'], i['poster_path'], i['backdrop_path'], i['plot'], i['year']
+                if not isMatrix():
+                    sTitle = sTitle.encode("utf-8")
+
+                oOutputParameterHandler = cOutputParameterHandler()
+                oOutputParameterHandler.addParameter('siteUrl', 'collection/%s' % sId)
+                oOutputParameterHandler.addParameter('sMovieTitle', sTitle)
+                oOutputParameterHandler.addParameter('sThumb', sThumb)
+                oOutputParameterHandler.addParameter('sTmdbId', sId)
+
+                oGui.addMoviePack(SITE_IDENTIFIER, 'showSagaMovies', sTitle, '', '', oOutputParameterHandler)
+
+    except TypeError as e:
+        oGui.addText(SITE_IDENTIFIER, '[COLOR red]Aucun résultat n\'a été trouvé.[/COLOR]')
+
+    oGui.setEndOfDirectory()
+
+
+def showSagaMovies():
+    from resources.lib.tmdb import cTMDb
+    oGui = cGui()
+    grab = cTMDb()
+
+    oInputParameterHandler = cInputParameterHandler()
+    sUrl = oInputParameterHandler.getValue('siteUrl')
+    result = grab.getUrl(sUrl)
+
+    try:
+        total = len(result)
+        if total > 0:
+            movies = result['parts']
+            for i in sorted(movies, key=lambda movie: movie['release_date']):
+                
+                if not i['release_date']:
+                    continue    # pas sortie
+                
+                i = grab._format(i, '', "movie")
+                sId, sTitle, sGenre, sThumb, sFanart, sDesc, sYear = i['tmdb_id'], i['title'], i['genre'], i['poster_path'], i['backdrop_path'], i['plot'], i['year']
+
+                if not isMatrix():
+                    sTitle = sTitle.encode("utf-8")
+                
+                sUrl = URL_MAIN
+                sUrl += '&sMedia=film'
+                sUrl += '&idTMDB=%d' % sId
+                sUrl += '&sTitle=' + sTitle
+        
+                # Pour supporter les caractères '&' et '+' dans les noms alors qu'ils sont réservés
+                sTitle = sTitle.replace('+', ' ').replace(' & ', ' | ')
+                sTitle = sTitle.replace('[', '').replace(']', '')   # Exemple pour le film [REC], les crochets sont génants pour certaines fonctions
+        
+                oOutputParameterHandler = cOutputParameterHandler()
+                oOutputParameterHandler.addParameter('siteUrl', sUrl)
+                oOutputParameterHandler.addParameter('sMovieTitle', sTitle)
+                oOutputParameterHandler.addParameter('sThumb', sThumb)
+                oOutputParameterHandler.addParameter('sTmdbId', sId)
+
+                oGui.addMovie(SITE_IDENTIFIER, 'showHosters', sTitle, 'no-image.png', '', '', oOutputParameterHandler)
+
+    except TypeError as e:
+        oGui.addText(SITE_IDENTIFIER, '[COLOR red]Aucun résultat n\'a été trouvé.[/COLOR]')
+
+    oGui.setEndOfDirectory()
 
 
 def showSearchActor():
@@ -1252,7 +1531,6 @@ def showActors(sSearch=''):
     from resources.lib.tmdb import cTMDb
     grab = cTMDb()
     oGui = cGui()
-    addons = addon()
 
     oInputParameterHandler = cInputParameterHandler()
     sUrl = oInputParameterHandler.getValue('siteUrl')
@@ -1275,19 +1553,21 @@ def showActors(sSearch=''):
     total = len(result)
 
     if total > 0:
-        total = len(result['results'])
-        progress_ = progress().VScreate(SITE_NAME)
         oOutputParameterHandler = cOutputParameterHandler()
 
         # récup le nombre de page pour NextPage
         nbrpage = result['total_pages']
 
-        for i in result['results']:
-            progress_.VSupdate(progress_, total)
-            if progress_.iscanceled():
-                break
+        for actor in result['results']:
+            sName, sThumb = actor['name'], actor['profile_path']
 
-            sName, sThumb = i['name'], i['profile_path']
+            # filtrer les acteurs peu connus 
+            if len(actor['known_for']) < 3 or actor['popularity'] < 5.0:
+                continue 
+            # enlever les acteurs asie/inde
+            film_lang = actor['known_for'][0]['original_language']
+            if 'en' not in film_lang and 'fr' not in film_lang:
+                continue
 
             if sThumb:
                 POSTER_URL = grab.poster
@@ -1299,13 +1579,11 @@ def showActors(sSearch=''):
                 sName = sName.encode('utf-8')
 
             sTitle = str(sName)
-            actorId = str(i['id'])
+            actorId = str(actor['id'])
             oOutputParameterHandler.addParameter('siteUrl', 'person/' + actorId + '/movie_credits')
             oOutputParameterHandler.addParameter('sThumb', sThumb)
             oOutputParameterHandler.addParameter('sTmdbId', actorId)    # Utilisé par TMDB
-            oGui.addPerson(SITE_IDENTIFIER, 'showTMDB', sTitle, 'actor.png', '', oOutputParameterHandler)
-
-        progress_.VSclose(progress_)
+            oGui.addPerson(SITE_IDENTIFIER, 'showTMDB', sTitle, 'actor.png', sThumb, oOutputParameterHandler)
 
         if int(iPage) < int(nbrpage):
             iNextPage = int(iPage) + 1
@@ -1319,9 +1597,8 @@ def showActors(sSearch=''):
 
             oGui.addNext(SITE_IDENTIFIER, 'showActors', 'Page ' + str(iNextPage), oOutputParameterHandler)
 
-    view = addons.getSetting('visuel-view')
+    oGui.setEndOfDirectory()
 
-    oGui.setEndOfDirectory(view)
 
 
 def showGenres():
@@ -1346,10 +1623,10 @@ def showGenres():
 
         for movie in movies:
             try:
-                if pbContent.CAT >= 0 and sMedia not in movie[pbContent.CAT]:
+                if pbContent.CAT and sMedia not in movie.get(pbContent.CAT, 'film'):
                     continue
 
-                genre = movie[pbContent.GENRES].strip()
+                genre = movie.get(pbContent.GENRES, None)
                 if not genre or genre == '':
                     genre = "['" + UNCLASSIFIED_GENRE + "']"
                 elif "''" in genre:
@@ -1375,7 +1652,7 @@ def showGenres():
         genre = genres.get(sDisplayGenre)
         sUrl = siteUrl + '&sGenre=' + str(genre)
         oOutputParameterHandler.addParameter('siteUrl', sUrl)
-        oGui.addDir(SITE_IDENTIFIER, 'showMovies', sDisplayGenre, 'genres.png', oOutputParameterHandler)
+        oGui.addGenre(SITE_IDENTIFIER, 'showMovies', sDisplayGenre, oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -1391,41 +1668,47 @@ def showNetwork():
     pasteID = aParams['pasteID'] if 'pasteID' in aParams else None
 
     pbContent = PasteContent()
-    listNetwork = {}
+
+    # Liste de diffuseurs stricte a afficher
+    from resources.sites.themoviedb_org import DIFFUSEURS as allowed_networks
+    
+    listNetwork = {}  # {networkName: networkId}
     listeIDs = getPasteList(pasteID)
+
+    # Parcourir les fichiers et extraire les diffuseurs valides
+    maxProgress = len(listeIDs)
+    progress_ = progress().VScreate(SITE_NAME)
     for pasteBin in listeIDs:
         movies = pbContent.getLines(pasteBin, sMedia)
+        progress_.VSupdate(progress_, maxProgress)
+
         for movie in movies:
-            if pbContent.CAT >= 0 and sMedia not in movie[pbContent.CAT]:
+            if pbContent.CAT and sMedia not in movie.get(pbContent.CAT, 'film'):
                 continue
 
-            networks = movie[pbContent.NETWORK].strip()
-            if networks != '' and networks != '[]':
+            networks = movie.get(pbContent.NETWORK, None)
+            if networks:
                 networks = eval(networks)
-                if networks:
-                    for network in networks:
-                        if ':' in network:
-                            networkId, networkName = network.split(':')
-                            if networkName not in listNetwork:
-                                listNetwork[networkName] = networkId
+                for networkId in networks:
+                    if ':' in networkId:
+                        networkId, networkName = networkId.split(':')
+                    networkId = int(networkId)  # S'assurer que l'ID est un entier
 
-    maxProgress = len(listNetwork)
-    progress_ = progress().VScreate(SITE_NAME)
+                    # Ajouter uniquement les diffuseurs présents dans la liste
+                    name = allowed_networks.get(networkId)
+                    if name:
+                        listNetwork[name] = networkId
 
+    # Construire le menu avec les diffuseurs autorisés
     oOutputParameterHandler = cOutputParameterHandler()
     for networkName, networkId in sorted(listNetwork.items()):
-        progress_.VSupdate(progress_, maxProgress)
-        if progress_.iscanceled():
-            break
-
-        sUrl = siteUrl + '&sNetwork=' + networkId + ":" + networkName.replace('+', '|')
+        sUrl = siteUrl + '&sNetwork=' + str(networkId) + ":" + networkName.replace('+', '|').replace('&', ' & ')
         oOutputParameterHandler.addParameter('siteUrl', sUrl)
-        oOutputParameterHandler.addParameter('sTmdbId', networkId)    # Utilisé par TMDB
-        oGui.addNetwork(SITE_IDENTIFIER, 'showMovies', networkName, 'host.png', oOutputParameterHandler)
+        oOutputParameterHandler.addParameter('sTmdbId', networkId)  # Utilisé par TMDB
+        oGui.addNetwork(SITE_IDENTIFIER, 'showMovies', networkName, 'diffuseur.png', oOutputParameterHandler)
+
     progress_.VSclose(progress_)
-
     oGui.setEndOfDirectory()
-
 
 def showRealisateur():
     oGui = cGui()
@@ -1452,11 +1735,11 @@ def showRealisateur():
     for pasteBin in listeIDs:
         movies = pbContent.getLines(pasteBin, sMedia)
         for movie in movies:
-            if pbContent.CAT >= 0 and sMedia not in movie[pbContent.CAT]:
+            if pbContent.CAT and sMedia not in movie.get(pbContent.CAT, 'film'):
                 continue
 
-            reals = movie[pbContent.DIRECTOR].strip()
-            if reals != '':
+            reals = movie.get(pbContent.DIRECTOR, None)
+            if reals:
                 reals = eval(reals)
                 if reals:
                     for real in reals:
@@ -1467,8 +1750,6 @@ def showRealisateur():
 
     nbItem = 0
     index = 0
-    maxProgress = min(len(listReal), ITEM_PAR_PAGE)
-    progress_ = progress().VScreate(SITE_NAME)
 
     oOutputParameterHandler = cOutputParameterHandler()
     for realName, realId in sorted(listReal.items()):
@@ -1477,10 +1758,6 @@ def showRealisateur():
         if index <= numItem:
             continue
         numItem += 1
-
-        progress_.VSupdate(progress_, maxProgress)
-        if progress_.iscanceled():
-            break
 
         sUrl = siteUrl + '&sDirector=' + realId + ":" + realName
         oOutputParameterHandler.addParameter('siteUrl', sUrl)
@@ -1497,8 +1774,6 @@ def showRealisateur():
             oOutputParameterHandler.addParameter('numItem', numItem)
             oGui.addNext(SITE_IDENTIFIER, 'showRealisateur', 'Page ' + str(numPage), oOutputParameterHandler)
             break
-
-    progress_.VSclose(progress_)
 
     oGui.setEndOfDirectory()
 
@@ -1523,11 +1798,11 @@ def showCast():
     for pasteBin in listeIDs:
         movies = pbContent.getLines(pasteBin, sMedia)
         for movie in movies:
-            if pbContent.CAT >= 0 and sMedia not in movie[pbContent.CAT]:
+            if pbContent.CAT and sMedia not in movie.get(pbContent.CAT, 'film'):
                 continue
 
-            acteurs = movie[pbContent.CAST].strip()
-            if acteurs != '':
+            acteurs = movie.get(pbContent.CAST, None)
+            if acteurs:
                 acteurs = eval(acteurs)
                 if acteurs:
                     for acteur in acteurs:
@@ -1606,17 +1881,16 @@ def showGroupes():
 
         for movie in movies:
             try:
-                if pbContent.CAT >= 0 and sMedia not in movie[pbContent.CAT]:
+                if pbContent.CAT and sMedia not in movie.get(pbContent.CAT, 'film'):
                     continue
-                groupe = movie[pbContent.GROUPES].strip().replace("''", '')
+                groupe = movie.get(pbContent.GROUPES, '').replace("''", '')
                 if groupe:
                     groupe = eval(groupe)
                     if groupe:
                         for gr in groupe:
                             if ':' in gr:
                                 grID = gr.split(':')[0]
-                                if grID not in sousGroupe:
-                                    sousGroupe.add(grID)
+                                sousGroupe.add(grID)
                             else:
                                 groupesPerso.add(gr)
             except Exception as e:
@@ -1630,9 +1904,9 @@ def showGroupes():
         sUrl = siteUrl + '&sGroupe=' + sGroupe
         oOutputParameterHandler.addParameter('siteUrl', sUrl)
         if sGroupe in sousGroupe:
-            oGui.addDir(SITE_IDENTIFIER, 'showGroupeDetails', sGroupe, 'genres.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showGroupeDetails', sGroupe, 'listes.png', oOutputParameterHandler)
         else:
-            oGui.addDir(SITE_IDENTIFIER, 'showMovies', sGroupe, 'genres.png', oOutputParameterHandler)
+            oGui.addDir(SITE_IDENTIFIER, 'showMovies', sGroupe, 'listes.png', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -1647,6 +1921,7 @@ def showGroupeDetails():
     aParams = dict(param.split('=') for param in params.split('&'))
     pasteID = aParams['pasteID'] if 'pasteID' in aParams else None
     sGroupe = aParams['sGroupe'].replace('+', ' ') + ':' if 'sGroupe' in aParams else None
+    sMedia = aParams['sMedia']
 
     pbContent = PasteContent()
     groupes = set()
@@ -1654,25 +1929,25 @@ def showGroupeDetails():
     if sGroupe:
         listeIDs = getPasteList(pasteID)
         for pasteBin in listeIDs:
-            movies = pbContent.getLines(pasteBin)
-            try:
-                for movie in movies:
-                    groupe = movie[pbContent.GROUPES].strip().replace("''", '')
+            movies = pbContent.getLines(pasteBin, sMedia)
+            for movie in movies:
+                try:
+                    groupe = movie.get(pbContent.GROUPES, '').replace("''", '')
                     if groupe:
                         groupe = eval(groupe)
                         if groupe:
                             for gr in groupe:
                                 if gr.startswith(sGroupe):
                                     groupes.add(gr)
-            except Exception as e:
-                pass
+                except Exception as e:
+                    pass
 
     oOutputParameterHandler = cOutputParameterHandler()
     for sGroupe in sorted(groupes):
         sUrl = siteUrl + '&sGroupe=' + sGroupe.replace('+', '|')
         oOutputParameterHandler.addParameter('siteUrl', sUrl)
         sDisplayGroupe = sGroupe.split(':')[1]
-        oGui.addDir(SITE_IDENTIFIER, 'showMovies', sDisplayGroupe, 'genres.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showMovies', sDisplayGroupe, 'listes.png', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -1698,11 +1973,11 @@ def showSaga():
     for pasteBin in listeIDs:
         movies = pbContent.getLines(pasteBin, sMedia)
         for movie in movies:
-            if pbContent.CAT >= 0 and sMedia not in movie[pbContent.CAT]:
+            if pbContent.CAT and sMedia not in movie.get(pbContent.CAT, 'film'):
                 continue
 
-            saga = movie[pbContent.SAISON].strip()
-            if saga != '':
+            saga = movie.get(pbContent.SAISON, None)
+            if saga:
                 sTmdbId = name = saga
                 idName = saga.split(':', 1)
                 if len(idName) > 1:
@@ -1756,7 +2031,7 @@ def showSaga():
         sSagaName = sSagaName.replace('[', '').replace(']', '')  # Exemple pour le film [REC], les crochets sont génant pour certaines fonctions
         oOutputParameterHandler.addParameter('sMovieTitle', sSagaName)
 
-        oGui.addMoviePack(SITE_IDENTIFIER, 'showMovies', sDisplaySaga, 'genres.png', '', '', oOutputParameterHandler)
+        oGui.addMoviePack(SITE_IDENTIFIER, 'showMovies', sDisplaySaga, '', '', oOutputParameterHandler)
 
         nbItem += 1
         if nbItem % ITEM_PAR_PAGE == 0 and numPage*ITEM_PAR_PAGE < len(names):
@@ -1790,10 +2065,10 @@ def showYears():
     for pasteBin in listeIDs:
         movies = pbContent.getLines(pasteBin, sMedia)
         for line in movies:
-            if pbContent.CAT >= 0 and sMedia not in line[pbContent.CAT]:
+            if pbContent.CAT and sMedia not in line.get(pbContent.CAT, 'film'):
                 continue
 
-            year = line[pbContent.YEAR].strip()
+            year = line.get(pbContent.YEAR, None)
             if not year:
                 year = UNCLASSIFIED
             years.add(year)
@@ -1808,7 +2083,7 @@ def showYears():
 
 
 # Trie des résolutions
-resOrder = ['8K', '2160P', '4K', '1080P', 'fullHD', '720P', 'HD', 'SD', '576P', '540P', '480P', '360P']
+resOrder = ['8K', '2160P', '4K', '1080P', 'fullHD', '720P', 'HD', 'SD', '576P', '540P', '480P', '360P', '']
 
 
 def trie_res(key):
@@ -1838,7 +2113,7 @@ def showResolution():
     oInputParameterHandler = cInputParameterHandler()
     siteUrl = oInputParameterHandler.getValue('siteUrl')
     oOutputParameterHandler = cOutputParameterHandler()
-    resolutions = [('4K', '4K [2160p]'), ('1080P', 'fullHD [1080p]'), ('720P', 'HD [720p]'), ('SD', 'SD'), ('3D', '3D')]
+    resolutions = [('DOLBY VISION', 'DOLBY VISION'), (' IMAX', 'IMAX'), ('4K', '4K [2160p]'), ('CRITERION', 'CRITERION'), ('1080P', 'fullHD [1080p]'), ('720P', 'HD [720p]'), ('SD', 'SD'), ('3D', '3D')]
     for sRes, sDisplayRes in resolutions:
         sUrl = siteUrl + '&sRes=' + sRes
         oOutputParameterHandler.addParameter('siteUrl', sUrl)
@@ -1855,7 +2130,7 @@ def alphaList():
     for i in range(48, 84):
         sLetter = chr(i+7 if i > 57 else i)
         oOutputParameterHandler.addParameter('siteUrl', siteUrl + '&sAlpha=' + sLetter)
-        oGui.addDir(SITE_IDENTIFIER, 'showMovies', '[COLOR teal] Lettre [COLOR red]' + sLetter + '[/COLOR][/COLOR]', 'listes.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showMovies', '[COLOR teal] Lettre [COLOR red]' + sLetter + '[/COLOR][/COLOR]', 'az.png', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -1863,9 +2138,13 @@ def alphaList():
 def showMovies(sSearch=''):
     oGui = cGui()
     oInputParameterHandler = cInputParameterHandler()
+
     siteUrl = oInputParameterHandler.getValue('siteUrl')
     numItem = oInputParameterHandler.getValue('numItem')
     numPage = oInputParameterHandler.getValue('numPage')
+    # si on est passé par les recherches TMDB
+    searchIdTMDB = oInputParameterHandler.getValue('sTmdbId')
+
     sMedia = 'film'  # Par défaut
     pasteID = sGenre = sSaga = sGroupe = sYear = sRes = sAlpha = sNetwork = sDirector = sCast = None
     bSilent = bRandom = bNews = False
@@ -1896,11 +2175,11 @@ def showMovies(sSearch=''):
     if 'sYear' in aParams:
         sYear = aParams['sYear']
     if 'sRes' in aParams:
-        sRes = aParams['sRes']
+        sRes = aParams['sRes'].upper()
     if 'sAlpha' in aParams:
         sAlpha = aParams['sAlpha']
     if 'sNetwork' in aParams:
-        sNetwork = aParams['sNetwork']
+        sNetwork = aParams['sNetwork'].replace(' | ', '&')
     if 'sDirector' in aParams:
         sDirector = aParams['sDirector']
     if 'sCast' in aParams:
@@ -1913,6 +2192,9 @@ def showMovies(sSearch=''):
         bSilent = aParams['bSilent']
     if not numPage and 'numPage' in aParams:
         numPage = aParams['numPage']
+
+    if sNetwork or sCast or sDirector or sSaga:
+        searchIdTMDB = '' # le parametre est renseigné pour une integration avec TMDB mais pastebin ne doit pas en tenir compte
 
     if sSearchTitle:
         oUtil = cUtil()
@@ -1929,7 +2211,11 @@ def showMovies(sSearch=''):
     pasteMaxLen = []
     maxlen = 0
 
-    listeIDs = getPasteList(pasteID)
+    # si les codes à la racine sont des index, on les déplis
+    listeIndex = getPasteList(pasteID)
+    listeIDs = []
+    for pasteBin in listeIndex:
+        listeIDs.extend(pbContent.getCodesIndex(pasteBin))
 
     for pasteBin in listeIDs:
         moviesBin = pbContent.getLines(pasteBin, sMedia)
@@ -1953,7 +2239,7 @@ def showMovies(sSearch=''):
         while k < lenMovies:
             if i < pasteMaxLen[j]:
                 # Filtrage par média (film/série)
-                if pbContent.CAT >=0 and sMedia in movies[i][pbContent.CAT]:
+                if pbContent.CAT and sMedia in movies[i].get(pbContent.CAT, 'film'):
                     if bNews and not sRes:
                         movieName = movies[i][pbContent.TITLE]
                         if movieName not in listName:  # trie des séries en doublons (à cause des saisons)
@@ -1973,21 +2259,24 @@ def showMovies(sSearch=''):
 
         movies = moviesNews
 
-    # Classement par ID TMDB, pseudo-classement par sortie
+    # Classement par ID TMDB, pseudo-classement par sortie pour la même année
     if sYear or sGenre:
-        movies = sorted(movies, key=lambda line: int(line[pbContent.TMDB]) if line[pbContent.TMDB] else 0, reverse=True)
-
+        try:
+            movies = sorted(movies, key=lambda line: int(line.get(pbContent.TMDB, 0)) if line.get(pbContent.TMDB, None) else 0, reverse=True)
+        except Exception as e:
+            raise
+            
     # Recherche par ordre alphabétique => le tableau doit être trié
     if sAlpha:
         movies = sorted(movies, key=lambda line: line[pbContent.TITLE])
 
     # Recherche par saga => trie par années
-    if sSaga and pbContent.YEAR >= 0:
-        movies = sorted(movies, key=lambda line: line[pbContent.YEAR])
+    if sSaga and pbContent.YEAR:
+        movies = sorted(movies, key=lambda line: line.get(pbContent.YEAR, '0'))
 
     # Dans un dossier => trie par années inversées (du plus récent)
     if sGroupe or sDirector or sCast:
-        movies = sorted(movies, key=lambda line: line[pbContent.YEAR], reverse=True)
+        movies = sorted(movies, key=lambda line: line.get(pbContent.YEAR, '0'), reverse=True)
 
     # Gestion de la pagination
     numPage = int(numPage)
@@ -2026,12 +2315,12 @@ def showMovies(sSearch=''):
         numItem += 1
 
         # Filtrage par média (film/série), "film" par défaut si pas précisé
-        if pbContent.CAT >=0 and sMedia not in movie[pbContent.CAT]:
+        if pbContent.CAT and sMedia not in movie.get(pbContent.CAT, 'film'):
             continue
 
         # Filtrage par liste
-        if sGroupe and pbContent.GROUPES >= 0:
-            groupes = movie[pbContent.GROUPES].strip()
+        if sGroupe and pbContent.GROUPES:
+            groupes = movie.get(pbContent.GROUPES, None)
             if not groupes or groupes == '[]':
                 continue
             # groupes = eval(groupes)
@@ -2040,12 +2329,12 @@ def showMovies(sSearch=''):
                 continue
 
         # Filtrage par saga
-        if sSaga and sSaga != movie[pbContent.SAISON].strip():
+        if sSaga and sSaga != movie.get(pbContent.SAISON, None):
             continue
 
         # Filtrage par genre
-        if sGenre and pbContent.GENRES >= 0:
-            genres = movie[pbContent.GENRES].strip()
+        if sGenre and pbContent.GENRES:
+            genres = movie.get(pbContent.GENRES, None)
             if not genres or genres == '' or "''" in genres:
                 if sGenre != UNCLASSIFIED_GENRE:
                     continue
@@ -2056,8 +2345,8 @@ def showMovies(sSearch=''):
                     continue
 
         # Filtrage par réalisateur
-        if sDirector and pbContent.DIRECTOR >= 0:
-            listDirector = movie[pbContent.DIRECTOR].strip()
+        if sDirector and pbContent.DIRECTOR:
+            listDirector = movie.get(pbContent.DIRECTOR, None)
             if not listDirector:
                 continue
             listDirector = eval(listDirector)
@@ -2065,8 +2354,8 @@ def showMovies(sSearch=''):
                 continue
 
         # Filtrage par acteur
-        if sCast and pbContent.CAST >= 0:
-            listCast = movie[pbContent.CAST].strip()
+        if sCast and pbContent.CAST:
+            listCast = movie.get(pbContent.CAST, None)
             if not listCast:
                 continue
             listCast = eval(listCast)
@@ -2074,8 +2363,8 @@ def showMovies(sSearch=''):
                 continue
 
         # Filtrage par diffuseur
-        if sNetwork and pbContent.NETWORK >= 0:
-            listNetwork = movie[pbContent.NETWORK].strip()
+        if sNetwork and pbContent.NETWORK:
+            listNetwork = movie.get(pbContent.NETWORK, None)
             if not listNetwork:
                 continue
             # listNetwork = eval(listNetwork)
@@ -2083,25 +2372,29 @@ def showMovies(sSearch=''):
                 continue
 
         # Filtrage par titre
-        sTitle = movie[pbContent.TITLE].strip()
+        sTitle = movie[pbContent.TITLE]
 
-        # l'ID TMDB
+        # recherche par id TMDB
         sTmdbId = None
-        if pbContent.TMDB >= 0:
-            sTmdbId = movie[pbContent.TMDB].strip()
-            if sTmdbId:
-                if sTmdbId in movieIds:
-                    continue  # Filtre des doublons
-                movieIds.add(sTmdbId)
-        if not sTmdbId:
-            if sTitle in movieIds:
-                continue  # Filtre des doublons
-            movieIds.add(sTitle)
-
-        # Titre recherché
-        if sSearchTitle:
-            if not oUtil.CheckOccurence(sSearchTitle, sTitle):
+        if pbContent.TMDB:
+            sTmdbId = movie.get(pbContent.TMDB, None)
+        if searchIdTMDB:
+            if not sTmdbId or searchIdTMDB != sTmdbId:
                 continue
+
+        # Filtre des doublons par le nom+id pour retrouver des films sous un nom différent et les homonymes
+        key = sTitle.lower()
+        if sTmdbId:
+            key += '-' + sTmdbId
+        if key in movieIds:
+            continue
+        movieIds.add(key)
+
+        # Titre recherché si pas trouvé par id
+        if sSearchTitle:
+            if not searchIdTMDB or not sTmdbId:
+                if not oUtil.CheckOccurence(sSearchTitle, sTitle):
+                    continue
 
         # Recherche alphabétique
         if sAlpha:
@@ -2112,8 +2405,8 @@ def showMovies(sSearch=''):
 
         # Filtrage par années
         movieYear = ''
-        if pbContent.YEAR >= 0:
-            movieYear = movie[pbContent.YEAR].strip()
+        if pbContent.YEAR:
+            movieYear = movie.get(pbContent.YEAR, None)
             # sDisplayTitle = '%s (%s)' % (sTitle, movieYear)
         if sYear:
             if sYear == UNCLASSIFIED:
@@ -2126,8 +2419,8 @@ def showMovies(sSearch=''):
         listRes = None
 
         if 'film' in sMedia:
-            if pbContent.RES >= 0:
-                res = movie[pbContent.RES].strip()
+            if pbContent.RES:
+                res = movie.get(pbContent.RES, '').upper()
                 listRes = []
                 if '[' in res:
                     listRes.extend(eval(res))
@@ -2143,6 +2436,10 @@ def showMovies(sSearch=''):
 
                 bValid = False
                 for res in listRes:
+                    res = str(res).upper().replace('FULLHD', '1080P') \
+                        .replace('HD', '720P').replace('2160P', '4K') \
+                        .replace('WEB', '720P').replace('SDR', '') \
+                        .replace('DVD', '').replace('DV', 'DOLBY VISION')
                     if sRes in res:
                         bValid = True
                         break
@@ -2183,13 +2480,13 @@ def showMovies(sSearch=''):
             oOutputParameterHandler.addParameter('listRes', listRes)
 
         if sMedia == 'serie':
-            oGui.addTV(SITE_IDENTIFIER, 'showSerieSaisons', sDisplayTitle, 'series.png', '', '', oOutputParameterHandler)
+            oGui.addTV(SITE_IDENTIFIER, 'showSerieSaisons', sDisplayTitle, 'no-image.png', '', '', oOutputParameterHandler)
         elif sMedia == 'anime':
-            oGui.addAnime(SITE_IDENTIFIER, 'showSerieSaisons', sDisplayTitle, 'animes.png', '', '', oOutputParameterHandler)
+            oGui.addAnime(SITE_IDENTIFIER, 'showSerieSaisons', sDisplayTitle, 'no-image.png', '', '', oOutputParameterHandler)
         elif sMedia == 'divers':
-            oGui.addMisc(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, 'doc.png', '', '', oOutputParameterHandler)
+            oGui.addMisc(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, 'no-image.png', '', '', oOutputParameterHandler)
         else:
-            oGui.addMovie(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, 'films.png', '', '', oOutputParameterHandler)
+            oGui.addMovie(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, 'no-image.png', '', '', oOutputParameterHandler)
 
         # Gestion de la pagination
         if nbItem % ITEM_PAR_PAGE == 0 and numPage*ITEM_PAR_PAGE < len(movies):
@@ -2205,7 +2502,7 @@ def showMovies(sSearch=''):
     if not bSilent:
         progress_.VSclose(progress_)
 
-    if not sSearchTitle:
+    if not sSearch:
         oGui.setEndOfDirectory()
 
 
@@ -2234,13 +2531,13 @@ def showSerieSaisons():
         # Recherche les saisons de la série
         for serie in moviesBin:
 
-            if pbContent.CAT >= 0 and sMedia not in serie[pbContent.CAT]:
+            if pbContent.CAT and sMedia not in serie.get(pbContent.CAT, 'film'):
                 continue
 
             # Recherche par id
             found = False
-            if idTMDB and pbContent.TMDB >= 0:
-                sMovieID = serie[pbContent.TMDB].strip()
+            if idTMDB and pbContent.TMDB:
+                sMovieID = serie.get(pbContent.TMDB, None)
                 if sMovieID:
                     if sMovieID != idTMDB:
                         continue
@@ -2248,16 +2545,19 @@ def showSerieSaisons():
 
             # Sinon, recherche par titre/année
             if not found:
-                if searchYear and pbContent.YEAR >= 0:
-                    sYear = serie[pbContent.YEAR].strip()
+                if searchYear and pbContent.YEAR:
+                    sYear = serie.get(pbContent.YEAR, None)
                     if sYear and sYear != searchYear:
                         continue
 
-                sTitle = serie[pbContent.TITLE].strip()
+                sTitle = serie[pbContent.TITLE]
                 if sTitle != searchTitle:
                     continue
 
-            numSaison = serie[pbContent.SAISON].strip()
+            numSaison = serie.get(pbContent.SAISON, '01')
+            
+            if numSaison.isdigit():
+                numSaison = '%02d' % int(numSaison)
             if numSaison not in saisons:
                 saisons[numSaison] = set()
 
@@ -2267,21 +2567,15 @@ def showSerieSaisons():
 
             # Résolutions disponible pour la saison
             listRes = saisons[numSaison]
-            if pbContent.RES >= 0:
-                res = serie[pbContent.RES].strip()
-                if '[' in res:
-                    for r in eval(res):
-                        listRes.add(r)
-                else:
-                    listRes.add(res)
+            if pbContent.RES:
+                res = serie.get(pbContent.RES, None)
+                if res:
+                    if '[' in res:
+                        for r in eval(res):
+                            listRes.add(r)
+                    else:
+                        listRes.add(res)
 
-
-#     # Une seule saison, directement les épisodes
-#     if len(saisons) == 1:
-#         key, res = saisons.items()
-#         siteUrl += '&sSaison=' + key
-#         showEpisodesLinks(siteUrl)
-#         return
 
     # Proposer les différentes saisons
     oOutputParameterHandler = cOutputParameterHandler()
@@ -2291,33 +2585,27 @@ def showSerieSaisons():
         sDisplaySaison = sSaison
         if sSaison.isdigit():
             sDisplaySaison = 'S{:02d}'.format(int(sSaison))
-
-        if len(res) == 0:
-            sUrl = siteUrl + '&sSaison=' + sSaison
             sDisplayTitle = searchTitle + ' - ' + sDisplaySaison
-            oOutputParameterHandler.addParameter('siteUrl', sUrl)
-            oOutputParameterHandler.addParameter('sMovieTitle', sDisplayTitle) # on ne passe pas sTitre afin de pouvoir mettre la saison en marque-page
-            oGui.addSeason(SITE_IDENTIFIER, 'showEpisodesLinks', sDisplayTitle, 'series.png', '', '', oOutputParameterHandler)
         else:
-            for resolution in res:
-                sUrl = siteUrl + '&sSaison=' + sSaison
-                sDisplayTitle = ('%s %s') % (searchTitle, sDisplaySaison)
-                if resolution:
-                    sUrl += '&sRes=' + resolution
-                    sDisplayTitle += ' [%s]' % resolution
-                oOutputParameterHandler.addParameter('siteUrl', sUrl)
-                oOutputParameterHandler.addParameter('sMovieTitle', sDisplayTitle) # on ne passe pas sTitre afin de pouvoir mettre la saison en marque-page
-                oGui.addSeason(SITE_IDENTIFIER, 'showEpisodesLinks', sDisplayTitle, 'series.png', '', '', oOutputParameterHandler)
+            sDisplaySaison = sDisplaySaison.replace('Episodes ', '').replace('(', '').replace(')', '')
+            sDisplayTitle = '[' + sDisplaySaison + ']' + ' - ' + searchTitle
+        sUrl = siteUrl + '&sSaison=' + sSaison
+        oOutputParameterHandler.addParameter('siteUrl', sUrl)
+        oOutputParameterHandler.addParameter('sMovieTitle', sDisplayTitle) # on ne passe pas sTitre afin de pouvoir mettre la saison en marque-page
+        oOutputParameterHandler.addParameter('sTmdbId', idTMDB)  # Utilisé par TMDB
+        oGui.addSeason(SITE_IDENTIFIER, 'showEpisodesLinks', sDisplayTitle, 'no-image.png', '', '', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
 
 def showEpisodesLinks(siteUrl=''):
     oGui = cGui()
-
+    idTMDB = None
+    
     if not siteUrl:
         oInputParameterHandler = cInputParameterHandler()
         siteUrl = oInputParameterHandler.getValue('siteUrl')
+        idTMDB = oInputParameterHandler.getValue('sTmdbId')
 
     # Pour supporter les caractères '&' et '+' dans les noms alors qu'ils sont réservés
     sUrl = siteUrl.replace('+', ' ').replace('|', '+').replace(' & ', ' | ')
@@ -2335,12 +2623,16 @@ def showEpisodesLinks(siteUrl=''):
     listeEpisodes = set()
     for episode in lines:
         for numEpisode in episode.keys():
+            numEpisode = str(numEpisode).replace('E', '')
+            numEpisode = int(numEpisode)
             if numEpisode not in listeEpisodes:
                 listeEpisodes.add(numEpisode)
 
     sDisplaySaison = sSaison
     if sSaison.isdigit():
         sDisplaySaison = 'S{:02d}'.format(int(sSaison))
+    elif 'P' in sDisplaySaison:
+        sDisplaySaison = ''
 
     oOutputParameterHandler = cOutputParameterHandler()
     for episode in sorted(listeEpisodes):
@@ -2353,47 +2645,114 @@ def showEpisodesLinks(siteUrl=''):
         sDisplayTitle = searchTitle + ' - ' + episode
 
         oOutputParameterHandler.addParameter('siteUrl', sUrl)
-        oOutputParameterHandler.addParameter('sMovieTitle', sDisplayTitle)
-        oGui.addEpisode(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, 'series.png', '', '', oOutputParameterHandler)
+        oOutputParameterHandler.addParameter('sMovieTitle', searchTitle)
+        oOutputParameterHandler.addParameter('sTmdbId', idTMDB)  # Utilisé par TMDB
+        oGui.addEpisode(SITE_IDENTIFIER, 'showHosters', sDisplayTitle, 'no-image.png', '', '', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
+    
 
-
-def showHosters():
-    from resources.lib.gui.hoster import cHosterGui
+def showHosters(searchUrl=''):
     oGui = cGui()
+    from resources.lib.gui.hoster import cHosterGui
+    oHosterGui = cHosterGui()
     oInputParameterHandler = cInputParameterHandler()
     sTitle = oInputParameterHandler.getValue('sMovieTitle').replace(' | ', ' & ')
-    siteUrl = oInputParameterHandler.getValue('siteUrl')
+    sThumb = oInputParameterHandler.getValue('sThumb') or ''      # Pour le Poster transmis par TMDb Helper / player JSON
+    if searchUrl:
+        siteUrl = searchUrl
+    else:
+        siteUrl = oInputParameterHandler.getValue('siteUrl')
     listRes = getHosterList(siteUrl)
 
+    oOutputParameterHandler = cOutputParameterHandler()
+    uniqueLinks = set()
+
     # Pre-trie pour insérer les résolutions inconnues, puis refaire un deuxième trie
-    sortedRes = sorted(listRes.keys(), key=trie_res)
-
+    sorted(listRes.keys(), key=trie_res)
     for res in sorted(listRes.keys(), key=trie_res):
-        displayRes = res.replace('P', 'p').replace('1080p', 'fullHD').replace('720p', 'HD').replace('2160p', '4K')
-        for sHosterUrl, lang in listRes[res]:
+        for sUrl, lang in listRes[res]:
+            link, size, paste, movies = sUrl.split('|')
 
-            if not sHosterUrl.startswith('http'):
-                sHosterUrl += 'http://' + sHosterUrl
+            # éviter les doublons (même lien dans plusieurs pastes)
+            if link in uniqueLinks:
+                continue
+            uniqueLinks.add(link)
 
-            if '/dl/' in sHosterUrl or '.download.' in sHosterUrl or '.uptostream.' in sHosterUrl:
-                oHoster = cHosterGui().getHoster('lien_direct')
+            # Libellé affiché (titre exact + rés/ langue)
+            sDisplayName = sTitle
+            sDisplayRes = res
+            if res:
+                sDisplayRes = (res.replace('P', 'p')
+                                   .replace('1080p', 'fullHD')
+                                   .replace('720p', 'HD')
+                                   .replace('2160p', '4K')
+                                   .replace('WEB', 'HD'))
+                #sDisplayName += ' [%s]' % sDisplayRes
+
+            if lang:
+                sDisplayName += ' (%s)' % lang
+
+            if movies == 'FALSE':
+                # lien direct vers un hoster, on crée l’item tout de suite
+                oHoster = oHosterGui.checkHoster(link)
+                if oHoster:
+                    oHoster.setDisplayName(sDisplayName)
+                    oHoster.setFileName(sTitle)
+                    oHoster.setRes(sDisplayRes)
+                    mediaInfo = ''
+                    if sDisplayRes:
+                        mediaInfo += '%s' % sDisplayRes
+                    if size:
+                        if sDisplayRes:
+                            mediaInfo += ' - ' 
+                        mediaInfo += '%s Go' % size
+                    oHoster.setMediaInfo(mediaInfo)
+                    oHosterGui.showHoster(oGui, oHoster, link, sThumb)
             else:
-                oHoster = cHosterGui().checkHoster(sHosterUrl)
+                oOutputParameterHandler.addParameter('siteUrl', sUrl)
+                oOutputParameterHandler.addParameter('sMovieTitle', sTitle)
+                oOutputParameterHandler.addParameter('sThumb', sThumb)
+                oOutputParameterHandler.addParameter('sRes', sDisplayRes)
+                oOutputParameterHandler.addParameter('sSize', "350Mo")
+                oGui.addLink(SITE_IDENTIFIER, 'showHoster',
+                             sDisplayName,
+                             sThumb or 'host.png', '', oOutputParameterHandler)
 
+    if not searchUrl: # si pas recherche tmdb
+        oGui.setEndOfDirectory()
+    
+    
+def showHoster():
+    from resources.lib.gui.hoster import cHosterGui
+    oHosterGui = cHosterGui()
+    oGui = cGui()
+    pbContent = PasteContent()
+    oInputParameterHandler = cInputParameterHandler()
+    sTitle = oInputParameterHandler.getValue('sMovieTitle')
+    sThumb = oInputParameterHandler.getValue('sThumb') or ''    # Pour le Poster transmis par TMDb Helper / player JSON
+    link, paste, pbContent.movies = oInputParameterHandler.getValue('siteUrl').split('|')
+    hosterLienDirect = oHosterGui.getHoster('lien_direct')
+
+    resolvedLinks = pbContent.resolveLink(paste, link)
+
+    for sHosterUrl, res, lang in resolvedLinks:
+        if sHosterUrl:
+            if not sHosterUrl.startswith('http'):
+                sHosterUrl = 'http://' + sHosterUrl
+    
+            if '/dl/' in sHosterUrl or '.download.' in sHosterUrl or '.uptostream.' in sHosterUrl:
+                oHoster = hosterLienDirect
+            else:
+                oHoster = oHosterGui.checkHoster(sHosterUrl)
+    
             if oHoster:
-                sDisplayName = sTitle
-                if displayRes:
-                    sDisplayName += ' [%s]' % displayRes
-                if lang:
-                    sDisplayName += ' (%s)' % lang
-
-                oHoster.setDisplayName(sDisplayName)
+                oHoster.setDisplayName(sTitle)
                 oHoster.setFileName(sTitle)
-                cHosterGui().showHoster(oGui, oHoster, sHosterUrl, '')
+                oHosterGui.showHoster(oGui, oHoster, sHosterUrl, sThumb)
 
     oGui.setEndOfDirectory()
+
 
 
 # Retrouve tous les liens disponibles pour un film ou un épisode, gère les groupes multipaste
@@ -2405,12 +2764,18 @@ def getHosterList(siteUrl):
     aParams = dict(param.split('=') for param in params.split('&'))
     sMedia = aParams['sMedia'] if 'sMedia' in aParams else 'film'
     pasteID = aParams['pasteID'] if 'pasteID' in aParams else None
-    sRes = aParams['sRes'] if 'sRes' in aParams else None
+    sRes = aParams['sRes'].upper() if 'sRes' in aParams else None
     searchYear = aParams['sYear'] if 'sYear' in aParams else None
     searchSaison = aParams['sSaison'] if 'sSaison' in aParams else None
     searchEpisode = aParams['sEpisode'] if 'sEpisode' in aParams else None
     idTMDB = aParams['idTMDB'] if 'idTMDB' in aParams else None
     searchTitle = aParams['sTitle'].replace(' | ', ' & ')
+
+    # Supporter la numérotation des épisodes/saisons sous la forme 1 ou 01
+    if searchSaison is not None and searchSaison.isdigit():
+        searchSaison = int(searchSaison)
+    if searchEpisode is not None and searchEpisode.isdigit():
+        searchEpisode = int(searchEpisode)
 
     if sRes == UNCLASSIFIED:
         sRes = ''
@@ -2419,6 +2784,7 @@ def getHosterList(siteUrl):
     listEpisodes = []
     listRes = {}
     listeIDs = getPasteList(pasteID)
+    urls = [] # pour détecter les liens en double
 
     for pasteBin in listeIDs:
         moviesBin = pbContent.getLines(pasteBin, sMedia)
@@ -2426,36 +2792,39 @@ def getHosterList(siteUrl):
         for movie in moviesBin:
 
             # Filtrer par catégorie
-            if pbContent.CAT >= 0 and sMedia not in movie[pbContent.CAT]:
+            if pbContent.CAT and sMedia not in movie.get(pbContent.CAT, 'film'):
                 continue
 
             # Recherche par id
             found = False
-            if idTMDB and pbContent.TMDB >= 0:
-                sMovieID = movie[pbContent.TMDB].strip()
+            if idTMDB and pbContent.TMDB:
+                sMovieID = movie.get(pbContent.TMDB, None)
                 if sMovieID:
                     if sMovieID != idTMDB:
                         continue
                     found = True
 
-            # Filtrage par saison
-            if searchSaison and pbContent.SAISON >= 0:
-                sSaisons = movie[pbContent.SAISON].strip()
-                if sSaisons and searchSaison != sSaisons:
-                    continue
-
             # sinon, recherche par titre/année
             if not found:
                 # Filtrage par années
-                if searchYear and pbContent.YEAR >= 0:
-                    sYear = movie[pbContent.YEAR].strip()
+                if searchYear and pbContent.YEAR:
+                    sYear = movie.get(pbContent.YEAR, None)
                     if sYear and sYear != searchYear:
                         continue
 
                 # Filtrage par titre
-                sTitle = movie[pbContent.TITLE].strip()
+                sTitle = movie[pbContent.TITLE]
                 if sTitle != searchTitle:
                     continue
+
+            # Filtrage par saison
+            if searchSaison is not None and pbContent.SAISON:
+                sSaisons = movie.get(pbContent.SAISON, None)
+                if sSaisons:
+                    if sSaisons.isdigit():
+                        sSaisons = int(sSaisons)
+                    if searchSaison != sSaisons:
+                        continue
 
             links = movie[pbContent.URLS]
 
@@ -2475,11 +2844,15 @@ def getHosterList(siteUrl):
 
             # Séries
             elif isinstance(links, dict):
-                if searchEpisode:
-                    for numEpisode, link in links.items():
-                        if str(numEpisode) == searchEpisode:
-                            listLinks.append(link)
-                            break
+                if searchEpisode is not None:
+                        for numEpisode, link in links.items():
+                            numEpisode = str(numEpisode).replace('E', '')   # E001 -> 001
+                            if numEpisode.isdigit():
+                                numEpisode = int(numEpisode)    # enlever les 0 devant
+                            
+                            if numEpisode == searchEpisode:
+                                listLinks.append(link)  # TODO utiliser expend si liste de liens ?
+                                break
                 else:
                     listEpisodes.append(links)
 
@@ -2489,20 +2862,41 @@ def getHosterList(siteUrl):
 
             if len(listLinks) > 0:
                 listResMovie = []
+                listSizeMovie = []
                 idxResMovie = 0
-                res = movie[pbContent.RES].strip()
+                res = movie.get(pbContent.RES, '').upper()
                 if '[' in res:
                     listResMovie.extend(eval(res))
                 else:
                     listResMovie.append(res)
 
+                size = movie.get(pbContent.SIZE, '')
+                if '[' in size:
+                    listSizeMovie.extend(eval(size))
+                else:
+                    listSizeMovie.append(size)
+
+                lastResMovie = ''
                 for link in listLinks:
+                    # resolution
                     if idxResMovie < len(listResMovie):
-                        resMovie = listResMovie[idxResMovie]
+                        resMovie = listResMovie[idxResMovie].upper() \
+                                    .replace('SDR', '') \
+                                    .replace('FULLHD', '1080P').replace('HD', '720P') \
+                                    .replace('2160P', '4K').replace('WEB', '720P') \
+                                    .replace('DVD', '').replace('DV', 'DOLBY VISION')
                         if resMovie and resMovie in '540P576P480P360P':
                             resMovie = 'SD'
+                        lastResMovie = resMovie
                     else:
-                        resMovie = ''
+                        resMovie = lastResMovie
+
+                    # taille
+                    if idxResMovie < len(listSizeMovie):
+                        size = listSizeMovie[idxResMovie]
+                    else:
+                        size = ''
+
                     idxResMovie += 1
 
                     # On vérifie la résolution attendue si pas uptostream
@@ -2510,8 +2904,17 @@ def getHosterList(siteUrl):
                         if pbContent.getUptoStream() == 2:
                             continue
 
-                    listLinks = pbContent.resolveLink(movie[pbContent.PASTE], link)
-                    for url, res, lang in listLinks:
+                    resolvedLinks = [(link + '|' + size + '|' + movie[pbContent.PASTE] + '|' + ('TRUE' if pbContent.movies else 'FALSE'), "ori", "ori")]
+#                    resolvedLinks = pbContent.resolveLink(movie[pbContent.PASTE], link)
+                    
+                    for url, res, lang in resolvedLinks:
+                        if not url:
+                            continue
+                        
+                        if url in urls: # retrait des liens en double
+                            continue
+                        urls.append(url)
+                        
                         if 'unknown' in lang:
                             lang = ''
                         else:
@@ -2707,31 +3110,30 @@ def renewPaste(pasteID, lastMediaTitle=''):
 
 
 # Retourne la liste des PasteBin depuis l'URL ou un groupe
-def getPasteList(pasteID):
+def getPasteList(pasteID = None):
+    addons = addon()
 
     # Tous les pastes si non précisés
     if not pasteID:
         listeIDs = []
         for numID in range(1, GROUPE_MAX):
             prefixID = SETTING_PASTE_LABEL + str(numID)
-            pastebin = addon().getSetting(prefixID)
+            pastebin = addons.getSetting(prefixID)
             if pastebin:
                 listeIDs += getPasteList(numID)
         return dict.fromkeys(listeIDs).keys()   # suppression des doublons et conserve l'ordre
 
-    addons = addon()
 
     IDs = []
-    if pasteID:
-        prefixID = SETTING_PASTE_ID + str(pasteID)
-        pasteBin = addons.getSetting(prefixID)
+    prefixID = SETTING_PASTE_ID + str(pasteID)
+    pasteBin = addons.getSetting(prefixID)
+    if pasteBin and pasteBin not in IDs:
+        IDs.append(pasteBin)
+    for numID in range(1, PASTE_PAR_GROUPE):
+        pasteID = prefixID + '_' + str(numID)
+        pasteBin = addons.getSetting(pasteID)
         if pasteBin and pasteBin not in IDs:
             IDs.append(pasteBin)
-        for numID in range(1, PASTE_PAR_GROUPE):
-            pasteID = prefixID + '_' + str(numID)
-            pasteBin = addons.getSetting(pasteID)
-            if pasteBin and pasteBin not in IDs:
-                IDs.append(pasteBin)
     return set(IDs)
 
 
@@ -2788,9 +3190,9 @@ def addPasteID():
         pbContentOld = PasteContent()
         pbContentOld.getLines(IDs.pop())
 
-        if not pbContentNew.isFormat(pbContentOld):
-            dialog().VSok(addons.VSlang(30022))
-            return
+        # if not pbContentNew.isFormat(pbContentOld):
+        #     dialog().VSok(addons.VSlang(30022))
+        #     return
 
     # ok, on ajoute le paste
     addons.setSetting(settingID, pasteID)
@@ -2876,14 +3278,17 @@ def adminContenu():
     oOutputParameterHandler = cOutputParameterHandler()
     sDecoColor = addon().getSetting('deco_color')
 
+    # Menu pour afficher le nombre de média
+    oGui.addDir(SITE_IDENTIFIER, 'getNbMedia', "[COLOR %s]Nombre total d'éléments[/COLOR]" % sDecoColor, 'collection.png', oOutputParameterHandler)
+
     # Menu pour rafraichir le cache
-    oGui.addDir(SITE_IDENTIFIER, 'refreshAllPaste', '[COLOR %s]Forcer la mise à jour des contenus[/COLOR]' % sDecoColor, 'download.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'refreshAllPaste', '[COLOR %s]Forcer la mise à jour des contenus[/COLOR]' % sDecoColor, 'synchro.png', oOutputParameterHandler)
 
     # Menu pour définir la période du cache
     oGui.addDir(SITE_IDENTIFIER, 'adminCacheDuration', '[COLOR %s]Période de rafraichissement des contenus[/COLOR]' % sDecoColor, 'update.png', oOutputParameterHandler)
 
     # Menu pour rafraichir le cache
-    oGui.addDir(SITE_IDENTIFIER, 'adminNbElement', "[COLOR %s]Nombre d'éléments affichés[/COLOR]" % sDecoColor, 'listes.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'adminNbElement', "[COLOR %s]Nombre d'éléments affichés par page[/COLOR]" % sDecoColor, 'widget.png', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -2893,6 +3298,8 @@ def adminCacheDuration():
     oGui = cGui()
     nDuration = oGui.showNumBoard("Nombre d'heures", str(CACHE_DURATION))
     if nDuration:
+        if int(nDuration) < 12:
+            nDuration = '12'
         addon().setSetting(SITE_IDENTIFIER + '_cacheDuration', nDuration)
 
 
@@ -2902,3 +3309,35 @@ def adminNbElement():
     nElement = oGui.showNumBoard("Nombre d'éléments par page", str(ITEM_PAR_PAGE))
     if nElement:
         addon().setSetting(SITE_IDENTIFIER + '_nbItemParPage', nElement)
+
+
+# Retourne la décompte de média par type
+def getNbMedia():
+    idFilms = set()
+    idSeries = set()
+    idAnimes = set()
+    idDivers = set()
+    
+    pbContent = PasteContent()
+    listeIDs = getPasteList()
+    for pasteBin in listeIDs:
+        moviesBin = pbContent.getLines(pasteBin)
+        for movie in moviesBin:
+            videoId = movie.get(pbContent.TMDB, movie[pbContent.TITLE])
+            catMovie = movie.get(pbContent.CAT, 'film') if pbContent.CAT else 'film'
+            if 'film' in catMovie:
+                idFilms.add(videoId)
+            elif 'serie' in catMovie:
+                idSeries.add(videoId)
+            elif 'anime' in catMovie:
+                idAnimes.add(videoId)
+            else:
+                idDivers.add(videoId)
+                
+    oGui = cGui()
+    oGui.addText(SITE_IDENTIFIER, 'Films[COLOR coral] (%d) [/COLOR]' % len(idFilms), 'films.png')
+    oGui.addText(SITE_IDENTIFIER, 'Séries[COLOR coral] (%d) [/COLOR]' % len(idSeries), 'series.png')
+    oGui.addText(SITE_IDENTIFIER, 'Animés[COLOR coral] (%d) [/COLOR]' % len(idAnimes), 'animes.png')
+    oGui.addText(SITE_IDENTIFIER, 'Divers[COLOR coral] (%d) [/COLOR]' % len(idDivers), 'doc.png')
+    oGui.setEndOfDirectory()
+

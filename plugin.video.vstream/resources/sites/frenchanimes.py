@@ -58,7 +58,7 @@ def load():
 def showSearch():
     oGui = cGui()
     sSearchText = oGui.showKeyBoard()
-    if sSearchText != False:
+    if sSearchText:
         sUrl = URL_SEARCH[0] + sSearchText.replace(' ', '+')
         showAnimes(sUrl)
         oGui.setEndOfDirectory()
@@ -78,10 +78,10 @@ def showGenres():
     sPattern = '<a href="([^"]+)">([^<]+)'
     aResult = oParser.parse(sHtmlContent, sPattern)
 
-    if aResult[0] is False:
+    if not aResult[0]:
         oGui.addText(SITE_IDENTIFIER)
     TriAlpha = []
-    if aResult[0] is True:
+    if aResult[0]:
         for aEntry in aResult[1]:
             sUrl = URL_MAIN[:-1] + aEntry[0]
             sTitle = aEntry[1].capitalize()
@@ -114,10 +114,10 @@ def showAnimes(sSearch=''):
     sPattern += '.+?desc">([^<]*).+?Synopsis:.+?desc">(.*?)</d'
     aResult = oParser.parse(sHtmlContent, sPattern)
 
-    if aResult[0] is False:
+    if not aResult[0]:
         oGui.addText(SITE_IDENTIFIER)
 
-    if aResult[0] is True:
+    if aResult[0]:
         total = len(aResult[1])
         progress_ = progress().VScreate(SITE_NAME)
         oOutputParameterHandler = cOutputParameterHandler()
@@ -155,7 +155,7 @@ def showAnimes(sSearch=''):
         progress_.VSclose(progress_)
 
         sNextPage, sPaging = __checkForNextPage(sHtmlContent)
-        if sNextPage != False:
+        if sNextPage:
             oOutputParameterHandler = cOutputParameterHandler()
             oOutputParameterHandler.addParameter('siteUrl', sNextPage)
             oGui.addNext(SITE_IDENTIFIER, 'showAnimes', 'Page ' + sPaging, oOutputParameterHandler)
@@ -168,7 +168,7 @@ def __checkForNextPage(sHtmlContent):
     sPattern = '>([^<]+)</a> *</span>.*?<span class="pnext"><a href="([^"]+)'
     oParser = cParser()
     aResult = oParser.parse(sHtmlContent, sPattern)
-    if aResult[0] is True:
+    if aResult[0]:
         sNumberMax = aResult[1][0][0]
         sNextPage = aResult[1][0][1]
         sNumberNext = re.search('page.([0-9]+)', sNextPage).group(1)
@@ -184,6 +184,7 @@ def showEpisodes():
     sUrl = oInputParameterHandler.getValue('siteUrl')
     sMovieTitle = oInputParameterHandler.getValue('sMovieTitle')
     sThumb = oInputParameterHandler.getValue('sThumb')
+    sDesc = oInputParameterHandler.getValue('sDesc')
 
     oRequestHandler = cRequestHandler(sUrl)
     sHtmlContent = oRequestHandler.request()
@@ -191,30 +192,70 @@ def showEpisodes():
 
     sStart = 'class="eps" style="display: none">'
     sEnd = '/div>'
+
+    # Besoin de garder les saut de ligne
+    sHtmlContent = sHtmlContent.replace('\n', '@')
     sHtmlContent = oParser.abParse(sHtmlContent, sStart, sEnd)
-    # Pour les liens myvi
+
+    # Pour les liens sans http
     sHtmlContent = sHtmlContent.replace('!//', '!https://').replace(',//', ',https://')
     
-    # Besoin des saut de ligne
-    sHtmlContent = sHtmlContent.replace('\n', '@')
-
-    sPattern = '([0-9]+)!|(https:.+?)[,|<@]'
+    sPattern = '([0-9]+)!|(https:.+?)[,|@]'
     aResult = oParser.parse(sHtmlContent, sPattern)
 
-    ep = 0
-
-    if aResult[0] is True:
+    if aResult[0]:
+        oOutputParameterHandler = cOutputParameterHandler()
         for aEntry in aResult[1]:
-
             if aEntry[0]:
-                ep = 'Episode ' + aEntry[0]
-                oGui.addText(SITE_IDENTIFIER, '[COLOR red]' + ep + '[/COLOR]')
-            if aEntry[1]:
-                sTitle = sMovieTitle + ' ' + ep
-                sHosterUrl = aEntry[1]
+                sDisplaytitle = '%s Episode %s' %(sMovieTitle, aEntry[0])
 
+                oOutputParameterHandler.addParameter('siteUrl', '%s|%s' % (sUrl, aEntry[0]))
+                oOutputParameterHandler.addParameter('sMovieTitle', sMovieTitle)
+                oOutputParameterHandler.addParameter('sThumb', sThumb)
+                oOutputParameterHandler.addParameter('sDesc', sDesc)
+                oGui.addEpisode(SITE_IDENTIFIER, 'showEpisodeLinks', sDisplaytitle, '', sThumb, sDesc, oOutputParameterHandler)
+
+    oGui.setEndOfDirectory()
+
+
+def showEpisodeLinks():
+    oGui = cGui()
+    oInputParameterHandler = cInputParameterHandler()
+    sUrl, searchEp = oInputParameterHandler.getValue('siteUrl').split('|')
+    sMovieTitle = oInputParameterHandler.getValue('sMovieTitle')
+    sThumb = oInputParameterHandler.getValue('sThumb')
+
+    oRequestHandler = cRequestHandler(sUrl)
+    sHtmlContent = oRequestHandler.request()
+    oParser = cParser()
+
+    sStart = 'class="eps" style="display: none">'
+    sEnd = '/div>'
+
+    # Besoin de garder les saut de ligne
+    sHtmlContent = sHtmlContent.replace('\n', '@')
+    sHtmlContent = oParser.abParse(sHtmlContent, sStart, sEnd)
+
+    # Pour les liens sans http
+    sHtmlContent = sHtmlContent.replace('!//', '!https://').replace(',//', ',https://')
+    
+    sPattern = '([0-9]+)!|(https:.+?)[,|@]'
+    aResult = oParser.parse(sHtmlContent, sPattern)
+
+    if aResult[0]:
+        numEp = 0
+        for aEntry in aResult[1]:
+            if aEntry[0]:
+                if numEp:
+                    break
+                if aEntry[0] != searchEp:
+                    continue
+                numEp = searchEp
+            if numEp and aEntry[1]:
+                sTitle = sMovieTitle + ' ' + numEp
+                sHosterUrl = aEntry[1]
                 oHoster = cHosterGui().checkHoster(sHosterUrl)
-                if oHoster != False:
+                if oHoster:
                     oHoster.setDisplayName(sTitle)
                     oHoster.setFileName(sTitle)
                     cHosterGui().showHoster(oGui, oHoster, sHosterUrl, sThumb)
@@ -242,13 +283,13 @@ def showHosters():
     sPattern = '(https:.+?)[,|<]'
     aResult = oParser.parse(sHtmlContent, sPattern)
 
-    if aResult[0] is True:
+    if aResult[0]:
         for aEntry in aResult[1]:
 
             sHosterUrl = aEntry
 
             oHoster = cHosterGui().checkHoster(sHosterUrl)
-            if oHoster != False:
+            if oHoster:
                 oHoster.setDisplayName(sMovieTitle)
                 oHoster.setFileName(sMovieTitle)
                 cHosterGui().showHoster(oGui, oHoster, sHosterUrl, sThumb)

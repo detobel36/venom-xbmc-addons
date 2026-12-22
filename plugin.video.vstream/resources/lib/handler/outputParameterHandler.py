@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 # vStream https://github.com/Kodi-vStream/venom-xbmc-addons
-from resources.lib.util import urlEncode, Unquote
-
+from resources.lib.util import urlEncode, Unquote, cUtil
 
 class cOutputParameterHandler:
     def __init__(self):
@@ -11,7 +10,14 @@ class cOutputParameterHandler:
         if not mParameterValue:
             return
 
-        self.__aParams[sParameterName] = Unquote(str(mParameterValue))
+        try:
+            if not isinstance(mParameterValue, str):
+                mParameterValue = str(mParameterValue)
+        except:
+            mParameterValue = cUtil().formatUTF8(mParameterValue)
+
+        mParameterValue = Unquote(mParameterValue)
+        self.__aParams[sParameterName] = mParameterValue
 
     def getParameterAsUri(self):
         if len(self.__aParams) > 0:

@@ -35,6 +35,7 @@ class cFav:
             db.del_bookmark(siteUrl, sTitle, sCat, sAll)
         return True
 
+
     # Suppression d'un bookmark depuis un Widget
     def delBookmarkMenu(self):
         if not self.DIALOG.VSyesno(self.ADDON.VSlang(30456)):
@@ -47,6 +48,7 @@ class cFav:
 
         return True
 
+
     def getBookmarks(self):
         oGui = cGui()
 
@@ -54,35 +56,32 @@ class cFav:
         with cDb() as db:
             row = db.get_bookmark()
 
-        compt = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+        compt = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         for i in row:
             compt[int(i[5])] = compt[int(i[5])] + 1
 
         oOutputParameterHandler = cOutputParameterHandler()
         oOutputParameterHandler.addParameter('sCat', '1')
         total = compt[1] + compt[7]
-        oGui.addDir(SITE_IDENTIFIER, 'getFav', ('%s (%s)') % (self.ADDON.VSlang(30120), str(total)), 'mark.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'getFav', ('%s (%s)') % (self.ADDON.VSlang(30120), str(total)), 'films.png', oOutputParameterHandler)
 
-        oOutputParameterHandler = cOutputParameterHandler()
         oOutputParameterHandler.addParameter('sCat', '2')
-        total = compt[2] + compt[3] + compt[4] + compt[8]
-        oGui.addDir(SITE_IDENTIFIER, 'getFav', ('%s/%s (%s)') % (self.ADDON.VSlang(30121), self.ADDON.VSlang(30122), str(total)), 'mark.png', oOutputParameterHandler)
+        total = compt[2] + compt[3] + compt[4] + compt[8] + compt[9]
+        oGui.addDir(SITE_IDENTIFIER, 'getFav', ('%s/%s (%s)') % (self.ADDON.VSlang(30121), self.ADDON.VSlang(30122), str(total)), 'series.png', oOutputParameterHandler)
 
-        oOutputParameterHandler = cOutputParameterHandler()
-        oOutputParameterHandler.addParameter('sCat', '6')
-        total = compt[6]
-        oGui.addDir(SITE_IDENTIFIER, 'getFav', ('%s (%s)') % (self.ADDON.VSlang(30332), str(total)), 'mark.png', oOutputParameterHandler)
-
-        oOutputParameterHandler = cOutputParameterHandler()
         oOutputParameterHandler.addParameter('sCat', '5')
         total = compt[5]
-        oGui.addDir(SITE_IDENTIFIER, 'getFav', ('%s (%s)') % (self.ADDON.VSlang(30410), str(total)), 'mark.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'getFav', ('%s (%s)') % (self.ADDON.VSlang(30410), str(total)), 'doc.png', oOutputParameterHandler)
 
-        oOutputParameterHandler = cOutputParameterHandler()
+        # oOutputParameterHandler.addParameter('sCat', '6')
+        # total = compt[6]
+        # oGui.addDir(SITE_IDENTIFIER, 'getFav', ('%s (%s)') % (self.ADDON.VSlang(30332), str(total)), 'tv.png', oOutputParameterHandler)
+
         oOutputParameterHandler.addParameter('sAll', 'true')
         oGui.addDir(SITE_IDENTIFIER, 'delBookmark', self.ADDON.VSlang(30209), 'trash.png', oOutputParameterHandler)
 
         oGui.setEndOfDirectory()
+
 
     def getFav(self):
         oGui = cGui()
@@ -95,8 +94,8 @@ class cFav:
         if (oInputParameterHandler.exist('sCat')):
             sCat = oInputParameterHandler.getValue('sCat')
 
-            # Série, Animes, Saison et Episodes sont visibles dans les marques-page "Séries"
-            catList = ('2', '3', '4', '8')
+            # Série, Animes, Saison, Episodes et Dramas sont visibles dans les marques-page "Séries"
+            catList = ('2', '3', '4', '8', '9')
             if sCat in catList:
                 sCat = 2
                 cGui.CONTENT = 'tvshows'
@@ -119,6 +118,11 @@ class cFav:
                 title = data['title'].encode('utf-8')
             except:
                 title = data['title']
+
+            try:
+                tmdb_id = data['tmdb_id']
+            except:
+                tmdb_id = ''
 
             thumbnail = data['icon']
 
@@ -146,6 +150,7 @@ class cFav:
                 oOutputParameterHandler.addParameter('siteUrl', siteurl)
                 oOutputParameterHandler.addParameter('sMovieTitle', title)
                 oOutputParameterHandler.addParameter('searchtext', title)
+                oOutputParameterHandler.addParameter('sTmdbId', tmdb_id)
                 oOutputParameterHandler.addParameter('sThumbnail', thumbnail)
                 # Dans ajouter source c'est bien sThumb donc...
                 oOutputParameterHandler.addParameter('sThumb', thumbnail)
@@ -161,6 +166,7 @@ class cFav:
                 oGuiElement.setFunction(function)
                 oGuiElement.setTitle(title)
                 oGuiElement.setFileName(title)
+                oGuiElement.setTmdbId(tmdb_id)
                 oGuiElement.setIcon("mark.png")
                 if (cat  == '1'):           # Films
                     oGuiElement.setMeta(1)
@@ -186,6 +192,9 @@ class cFav:
                 elif (cat == '8'):          # Episodes
                     oGuiElement.setMeta(6)
                     oGuiElement.setCat(8)
+                elif (cat == '9'):          # Drama
+                    oGuiElement.setMeta(2)
+                    oGuiElement.setCat(9)
                 else:
                     oGuiElement.setMeta(0)
                     oGuiElement.setCat(cat)
@@ -211,8 +220,8 @@ class cFav:
             oGui.addDir(SITE_IDENTIFIER, 'delBookmark', self.ADDON.VSlang(30211), 'trash.png', oOutputParameterHandler)
 
         oGui.setEndOfDirectory()
-
         return
+
 
     def setBookmark(self):
         oInputParameterHandler = cInputParameterHandler()
@@ -221,7 +230,7 @@ class cFav:
         iCat = 0
         if sCat:
             iCat = int(sCat)
-        if iCat < 1 or iCat > 8:
+        if iCat < 1 or iCat > 9:
             self.DIALOG.VSinfo('Error', self.ADDON.VSlang(30038))
             return
 
@@ -231,6 +240,7 @@ class cFav:
         sTitle = oInputParameterHandler.getValue('sMovieTitle') if oInputParameterHandler.exist('sMovieTitle') else xbmc.getInfoLabel('ListItem.Property(sCleanTitle)')
         sSite = oInputParameterHandler.getValue('sId') if oInputParameterHandler.exist('sId') else xbmc.getInfoLabel('ListItem.Property(sId)')
         sFav = oInputParameterHandler.getValue('sFav') if oInputParameterHandler.exist('sFav') else xbmc.getInfoLabel('ListItem.Property(sFav)')
+        sIdTmdb = oInputParameterHandler.getValue('sTmdbId') if oInputParameterHandler.exist('sTmdbId') else xbmc.getInfoLabel('ListItem.Property(TmdbId)')
 
         if sTitle == '':
             self.DIALOG.VSinfo('Error', 'Probleme sur le titre')
@@ -241,7 +251,7 @@ class cFav:
         meta['site'] = sSite
         meta['fav'] = sFav
         meta['cat'] = sCat
-
+        meta['tmdbId'] = sIdTmdb
         meta['icon'] = xbmc.getInfoLabel('ListItem.Art(thumb)')
         meta['fanart'] = xbmc.getInfoLabel('ListItem.Art(fanart)')
         try:

@@ -50,7 +50,7 @@ def load():
     oGui.addDir(SITE_IDENTIFIER, CHAINE_DIRECT[1], 'Chaines en direct', 'tv.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', VOD[0])
-    oGui.addDir(SITE_IDENTIFIER, VOD[1], 'Programmes disponibles en VOD', 'films.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, VOD[1], 'Vidéos à la demande', 'vod.png', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -214,7 +214,7 @@ def showHosters():
     sHosterUrl += sHtmlContent["startingChannel"]["id"] + "/master.m3u8?" + sHtmlContent["stitcherParams"]
 
     oHoster = cHosterGui().checkHoster(sHosterUrl)
-    if oHoster != False:
+    if oHoster:
         oHoster.setDisplayName(sMovieTitle)
         oHoster.setFileName(sMovieTitle)
         cHosterGui().showHoster(oGui, oHoster, sHosterUrl, sThumb)
@@ -237,7 +237,7 @@ def seriesHosters():
     sHosterUrl += "&includeExtendedEvents=false&marketingRegion=FR&sid=" + sid + "&serverSideAds=true"
 
     oHoster = cHosterGui().checkHoster(sUrl)
-    if oHoster != False:
+    if oHoster:
         oHoster.setDisplayName(sMovieTitle)
         oHoster.setFileName(sMovieTitle)
         cHosterGui().showHoster(oGui, oHoster, sHosterUrl, sThumb)

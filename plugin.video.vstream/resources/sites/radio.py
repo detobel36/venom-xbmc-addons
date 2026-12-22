@@ -16,8 +16,12 @@ from resources.lib.parser import cParser
 from resources.lib.player import cPlayer
 
 SITE_IDENTIFIER = 'radio'
-SITE_NAME = '[COLOR orange]Radio[/COLOR]'
+SITE_NAME = 'Radio'
 SITE_DESC = 'Radio'
+
+# d'autres liens ici :
+# https://fluxradios.blogspot.com/p/flux-radios-francaise.html
+# https://www.radio-en-ligne.fr/
 
 UA = 'Mozilla/5.0 (X11; Linux i686) AppleWebKit/537.36 (KHTML, like Gecko) Ubuntu Chromium/48.0.2564.116 Chrome/48.0.2564.116 Safari/537.36'
 
@@ -43,13 +47,13 @@ def load():
 
     oOutputParameterHandler = cOutputParameterHandler()
     oOutputParameterHandler.addParameter('siteUrl', 'http://')
-    oGui.addDir(SITE_IDENTIFIER, 'showGenres', addons.VSlang(30203) + ' (Genres)', 'music.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showWeb', addons.VSlang(30203), 'radio.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', 'http://')
-    oGui.addDir(SITE_IDENTIFIER, 'showAZ', addons.VSlang(30203) + ' (A-Z)', 'music.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showGenres', addons.VSlang(30105), 'music.png', oOutputParameterHandler)
 
     oOutputParameterHandler.addParameter('siteUrl', 'http://')
-    oGui.addDir(SITE_IDENTIFIER, 'showWeb', addons.VSlang(30203), 'music.png', oOutputParameterHandler)
+    oGui.addDir(SITE_IDENTIFIER, 'showAZ', addons.VSlang(30111), 'az.png', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -57,16 +61,16 @@ def load():
 def showGenres():
     oGui = cGui()
 
-    liste = [['70', '70'], ['80', '80'], ['90', '90'], ['Classic', 'Classic'], ['Clubbing', 'Clubbing'],
-             ['Dance', 'Dance'], ['Electronic', 'Electronic'], ['Funk', 'Funk'], ['Hip-Hop', 'Hip-Hop'],
-             ['Hits', 'Hits'], ['Jazz', 'Jazz'], ['Lounge', 'Lounge'], ['Love', 'Love'], ['Metal', 'Metal'],
+    liste = [['70', '70'], ['80', '80'], ['90', '90'], ['Clubbing', 'Clubbing'], ['Classique', 'Classique'],
+             ['Dance', 'Dance'], ['Electronic', 'Electronic'], ['Funk', 'Funk'], ['Hip-Hop', 'Hip-hop'],
+             ['Hits', 'Hits'], ['Jazz', 'Jazz'], ['Lounge', 'Lounge'], ['Metal', 'Metal'],
              ['News', 'News'], ['Pop', 'Pop'], ['Rock', 'Rock'], ['Slow', 'Slow'], ['Trance', 'Trance']]
 
     oOutputParameterHandler = cOutputParameterHandler()
     for sTitle, sIdent in liste:
         oOutputParameterHandler.addParameter('siteUrl', '')
         oOutputParameterHandler.addParameter('ident', sIdent)
-        oGui.addDir(SITE_IDENTIFIER, 'showWeb', sTitle, 'genres.png', oOutputParameterHandler)
+        oGui.addDir(SITE_IDENTIFIER, 'showWeb', sTitle, 'music.png', oOutputParameterHandler)
 
     oGui.setEndOfDirectory()
 
@@ -121,7 +125,7 @@ def showWeb():  # Code qui s'occupe de liens TV du Web
         for track in playlist:
             sThumb = track.image
             if not sThumb:
-                sThumb = 'tv.png'
+                sThumb = 'music.png'
 
             oOutputParameterHandler.addParameter('siteUrl', track.location)
             oOutputParameterHandler.addParameter('sMovieTitle', track.title)
@@ -132,7 +136,7 @@ def showWeb():  # Code qui s'occupe de liens TV du Web
             oGuiElement.setFunction('play__')
             oGuiElement.setTitle(track.title)
             oGuiElement.setFileName(track.title)
-            oGuiElement.setIcon('tv.png')
+            oGuiElement.setIcon('music.png')
             oGuiElement.setMeta(0)
             oGuiElement.setThumbnail(sThumb)
             oGuiElement.setDirectTvFanart()

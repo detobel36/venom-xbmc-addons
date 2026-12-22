@@ -1,0 +1,553 @@
+# -*- coding: utf-8 -*-
+# vStream https://github.com/Kodi-vStream/venom-xbmc-addons
+#https://archive.org/details/logos_fr_tv
+import re
+import string
+from datetime import datetime
+from resources.lib.comaddon import siteManager, VSlog
+from resources.lib.gui.gui import cGui
+from resources.lib.handler.inputParameterHandler import cInputParameterHandler
+from resources.lib.handler.outputParameterHandler import cOutputParameterHandler
+from resources.lib.util import cUtil
+from resources.lib.gui.guiElement import cGuiElement
+from resources.lib.player import cPlayer
+from resources.lib.comaddon import addon
+from resources.lib.handler.requestHandler import cRequestHandler
+
+
+SITE_IDENTIFIER = 'vavoo'
+SITE_NAME = 'Vavoo'
+SITE_DESC = 'Chaines TV de vavoo'
+
+URL_MAIN = siteManager().getUrlMain(SITE_IDENTIFIER)
+URL_SEARCH = ('http://vavoo-search/%s', 'showLiveTV')
+URL_CATALOG = siteManager().getDefaultProperty(SITE_IDENTIFIER, 'url_catalogue')
+
+
+SPORT_SPORTS = ('sport', 'showGenresTV')
+SPORT_TV = ('sport', 'showGenresTV')
+DOC_TV = ('doc', 'showGenresTV')
+
+KID_KIDS = ('kid', 'showGenresTV')
+KID_TV = ('kid', 'showGenresTV')
+
+TV_TV = (URL_MAIN, 'showMenuLiveTV')
+CHAINE_TV = (URL_MAIN, 'showMenuLiveTV')
+
+
+def load():
+    oGui = cGui()
+    addons = addon()
+
+    oOutputParameterHandler = cOutputParameterHandler()
+    oOutputParameterHandler.addParameter('siteUrl', URL_CATALOG)
+    oGui.addDir(SITE_IDENTIFIER, 'showSearch', addons.VSlang(30076), 'search.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', URL_CATALOG)
+    oGui.addDir(SITE_IDENTIFIER, 'showAlpha', 'Chaines (A-Z)', 'az.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', 'sport')
+    oGui.addDir(SITE_IDENTIFIER, 'showGenresTV', 'Chaines (Sports)', 'sport.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', 'doc')
+    oGui.addDir(SITE_IDENTIFIER, 'showGenresTV', 'Chaines (Doc / Reportage)', 'doc.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', 'kid')
+    oGui.addDir(SITE_IDENTIFIER, 'showGenresTV', 'Chaines (Jeunesse)', 'enfants.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', URL_CATALOG)
+    oGui.addDir(SITE_IDENTIFIER, 'showCountries', 'Chaines (Par pays)', 'host.png', oOutputParameterHandler)
+
+    oGui.setEndOfDirectory()
+
+
+def showMenuLiveTV():
+    oGui = cGui()
+    addons = addon()
+
+    oOutputParameterHandler = cOutputParameterHandler()
+    oOutputParameterHandler.addParameter('siteUrl', URL_CATALOG)
+    oGui.addDir(SITE_IDENTIFIER, 'showSearch', addons.VSlang(30076), 'search.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', URL_CATALOG)
+    oGui.addDir(SITE_IDENTIFIER, 'showAlpha', 'Chaines (A-Z)', 'az.png', oOutputParameterHandler)
+
+    oOutputParameterHandler.addParameter('siteUrl', URL_CATALOG)
+    oGui.addDir(SITE_IDENTIFIER, 'showCountries', 'Chaines (Par pays)', 'host.png', oOutputParameterHandler)
+
+    oGui.setEndOfDirectory()
+
+
+def showSearch():
+    oGui = cGui()
+    sSearchText = oGui.showKeyBoard()
+    if sSearchText:
+        oUtil = cUtil()
+        sSearchCleaned = oUtil.CleanName(sSearchText)
+        showLiveTV(sSearchCleaned)
+
+
+def showGenresTV():
+    oGui = cGui()
+    oInputParameterHandler = cInputParameterHandler()
+    sMovieTitle = oInputParameterHandler.getValue('siteUrl')
+    sUrl = URL_CATALOG
+
+    if 'sport' in sMovieTitle:
+        chaines = [
+            ('LIGUE 1', 'https://www.lequipe.fr/_medias/img-photo-jpg/ligue-1-quelle-offre-d-abonnement-est-faite-pour-vous/1500000002258913/24:0,1176:768-828-552-75/dc2b0.jpg'),
+            ('DAZN', 'https://www.leparisien.fr/resizer/8FSAVEdo2q647CsIBSewbUcPFzs=/932x582/cloudfront-eu-central-1.images.arcpublishing.com/lpguideshopping/3JMT5WW2B5AKREOR43CLU36ZK4.jpg'),
+            ('CANAL +!', 'https://archive.org/download/logostvfr/canal-plus.png'),
+            ('CANAL + FOOT', 'https://upload.wikimedia.org/wikipedia/commons/e/eb/Canal%2BFoot.png'),
+            ('FOOT +', 'https://i.imgur.com/qsLLyn4.png'),
+            ('CANAL + LIVE', 'https://thumb.canalplus.pro/bran/unsafe/384x/filters:quality(%7BimageQualityPercentage%7D)/image/66e020a7dbc19/uploads/media/CANALPENLIVE_FOND_NOIR.png'),
+            ('CANAL + SPORT', 'https://i.imgur.com/EOXnU15.png'),
+            ('CANAL + MOTO GP', 'https://i.imgur.com/CnJE2M0.png'),
+            ('CANAL + TOP 14', 'https://archive.org/download/logostvfr/canal-plus-top-14-rugby.png'),
+            ('EUROSPORT', 'https://i.imgur.com/s4jDnJh.png'),
+            ('BEIN SPORTS', 'https://i.imgur.com/RLrMBlm.png'),
+            ('ELEVEN', 'https://i.imgur.com/AOu4FXH.png'),
+            ('AMAZON PRIME', 'https://archive.org/download/logostvfr/amazon-prime-1-hd.png'),
+            ('RMC SPORT', 'https://play-lh.googleusercontent.com/q5ySKSzFqWTVr9kQQXI0F8aWe_F9tDmDyHHIsw-736EmCYN7RiLBgviytOyBAXhJ5lA'),
+            ('AUTO MOTO', 'https://dn711502.ca.archive.org/0/items/logostvfr/automoto-la-chaine.png'),
+            ('GOLF', 'https://i.imgur.com/WHnddkg.png'),
+            ('INFOSPORT', 'https://thumb.canalplus.pro/bran/unsafe/1920x/filters:quality(%7BimageQualityPercentage%7D)/image/698c914948189/uploads/media/INFOSPORT.png'),
+#            ('KOMBAT SPORT', 'https://archive.org/download/logostvfr/infosport.png'),
+            ('EQUIPE', 'https://i.imgur.com/t35zhM9.png'),
+            ('EQUIDIA', 'https://i.imgur.com/QPpbRcZ.png')
+        ]
+    elif 'doc' in sMovieTitle:               # Documentaires
+        chaines = [
+            ('ANIMAUX', 'https://i.imgur.com/FM9FVAG.png'),
+            ('ARTE', 'https://archive.org/download/logostvfr/arte.png'),
+            ('CANAL+ DOCS', 'https://archive.org/download/logostvfr/canal-plus-docs.png'),
+            ('CHASSE & PECHE', 'https://archive.org/download/logostvfr/chasse-et-peche.png'),
+            ('CRIME DISTRICT', 'https://archive.org/download/logostvfr/crime-district.png'),
+            ('DISCOVERY', 'https://archive.org/download/logostvfr/discovery-hd.png'),
+            ('FRANCE 5', 'https://archive.org/download/logostvfr/france-5.png'),
+            ('HISTOIRE', 'https://i.imgur.com/hxuJXll.png'),
+            ('NAT GEO', 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/fc/Natgeologo.svg/960px-Natgeologo.svg.png'),
+            ('NATURE TIME', 'https://naturetimetv.com/wp-content/uploads/2023/05/NatureTime_white_Primary.png'),
+            ('PLANETE', 'https://i.imgur.com/RMbMGMg.png'),
+            ('RMC DECOUVERTE', 'https://archive.org/download/logostvfr/rmc-decouverte.png'),
+            ('RMC STORY', 'https://archive.org/download/logostvfr/rmc-story.png'),
+            ('SCIENCE & VIE', 'https://i.imgur.com/9ELsSMI.png'),
+            ('SEASONS', 'https://archive.org/download/logostvfr/seasons.png'),
+            ('TREK', 'https://archive.org/download/logostvfr/trek.png'),
+            ('USHUAIA', 'https://i.imgur.com/WjjlqbP.png'),
+        ]
+    else:               # Jeunesse
+        chaines = [
+            ('BABY TV', 'https://archive.org/download/logostvfr/baby-tv-fhd.png'),
+            ('BOING', 'https://archive.org/download/logostvfr/boing.png'),
+            ('BOOMERANG', 'https://archive.org/download/logostvfr/boomerang.png'),
+            ('CANAL + KIDS', 'https://archive.org/download/logostvfr/canal-plus-kids.png'),
+            ('CANAL J', 'https://archive.org/download/logostvfr/canal-j.png'),
+            ('CARTOON NETWORK', 'https://archive.org/download/logostvfr/cartoon-network.png'),
+            ('CINE+ FAMIZ', 'https://archive.org/download/logostvfr/cine-plus-family.png'),
+            ('DISNEY', 'https://upload.wikimedia.org/wikipedia/commons/2/22/Official_Disney.com_Logo.jpg'),
+            ('GAME ONE', 'https://archive.org/download/logostvfr/game-one.png'),
+            ('GONG', 'https://upload.wikimedia.org/wikipedia/commons/d/d7/GONG.png'),
+            ('GULLI', 'https://archive.org/download/logostvfr/gulli.png'),
+            ('J ONE', 'https://archive.org/download/logostvfr/j-one.png'),
+            ('NICK', 'https://archive.org/download/logostvfr/nickelodeon.png'),
+            ('PIWI', 'https://archive.org/download/logostvfr/piwi-plus.png'),
+            ('TELETOON', 'https://archive.org/download/logostvfr/teletoon-plus.png'),
+            ('TIJI', 'https://archive.org/download/logostvfr/tiji.png'),
+            ('TOONAMI', 'https://images.seeklogo.com/logo-png/62/1/toonami-logo-png_seeklogo-629720.png'),
+        ]
+
+    oOutputParameterHandler = cOutputParameterHandler()
+    for sTitle, sThumb in chaines:
+        oOutputParameterHandler.addParameter('sMovieTitle', sTitle)
+        oOutputParameterHandler.addParameter('siteUrl', sUrl)
+        sDisplayTitle = sTitle.replace('!', '')
+        oGui.addLink(SITE_IDENTIFIER, 'showLiveTV', sDisplayTitle, sThumb, sDisplayTitle, oOutputParameterHandler)
+
+    oGui.setEndOfDirectory()
+
+
+def showCountries():
+    oGui = cGui()
+    oInputParameterHandler = cInputParameterHandler()
+    sUrl = oInputParameterHandler.getValue('siteUrl')
+
+    liste = [
+        ['Arabia', 'sa'],
+        ['Bulgaria', 'bg'],
+        ['Croatia', 'hr'],
+        ['France', 'fr'],
+        ['Germany', 'de'],
+        ['Italy', 'it'],
+        ['Netherlands', 'nl'],
+        ['Poland', 'pl'],
+        ['Portugal', 'pt'],
+        ['Romania', 'ro'],
+        ['Russia', 'ru'],
+        ['Spain', 'es'],
+        ['Turkey', 'tr'],
+        ['United Kingdom', 'gb'],
+    ]
+
+    for sTitle, sGroup in liste:
+        oOutputParameterHandler = cOutputParameterHandler()
+        oOutputParameterHandler.addParameter('group', sTitle)
+        oOutputParameterHandler.addParameter('siteUrl', sUrl)
+        sIcon = 'https://flagcdn.com/w320/%s.png' % sGroup
+        oGui.addLink(SITE_IDENTIFIER, 'showLiveTV', sTitle, sIcon, sTitle, oOutputParameterHandler)
+
+    oGui.setEndOfDirectory()
+
+
+def showAlpha():
+    oGui = cGui()
+    oInputParameterHandler = cInputParameterHandler()
+    sUrl = oInputParameterHandler.getValue('siteUrl')
+    for alpha in string.ascii_uppercase:
+        oOutputParameterHandler = cOutputParameterHandler()
+        oOutputParameterHandler.addParameter('siteUrl', sUrl)
+        oOutputParameterHandler.addParameter('sMovieTitle', alpha)
+        oGui.addDir(SITE_IDENTIFIER, 'showSearchAlpha', 'Lettre [COLOR coral]%s[/COLOR]' % alpha, 'listes.png', oOutputParameterHandler)
+    oGui.setEndOfDirectory()
+
+
+def getLogo(chan_name, group="france"):
+    if not chan_name:
+        return ""
+
+    # 1. Nettoyage initial du nom
+    clean = cUtil().formatUTF8(chan_name).lower()
+    clean = re.sub(r'\.[a-z0-9]+\s*$', '', clean)
+    clean = clean.replace('+', ' plus ')
+    clean = re.sub(r'\b(hevc|rraw|backup|1080p|720p|fr|de|be|sd)\b', '', clean)
+    clean = re.sub(r'\s+', ' ', clean).strip()
+    
+    # Detection du pays selon le groupe (France ou Germany)
+    group_lower = str(group).lower()
+    if 'germany' in group_lower or 'deutschland' in group_lower or 'allemagne' in group_lower:
+        c_folder = "germany"
+        c_suffix = "de"
+    else:
+        c_folder = "france"
+        c_suffix = "fr"
+
+    # URL Archive sans le c_folder
+    mino_url = "https://archive.org/download/logostvfr/"
+    base_url = "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/%s/" % c_folder 
+
+    if c_folder == "germany":
+        icons_map = {}
+    else:
+        icons_map = {
+            "ab 1": "ab1",
+            "ab1": "ab1",
+            "ab 3": "ab3",
+            "ab3": "ab3",
+            "bfm tv": "bfm-tv",
+            "bfm 1": "bfm-tv",
+            "bfm hd": "bfm-tv",
+            "bein sports 1": "bein-sports-1-french",
+            "bein sport 1": "bein-sports-1-french",
+            "bein sports 2": "bein-sports-2-french",
+            "bein sport 2": "bein-sports-2-french",
+            "bein sports 3": "bein-sports-3-french",
+            "bein sport 3": "bein-sports-3-french",
+            "bein sports": "bein-sports",
+            "canal plus box office": "canal-plus-box-office",
+            "canal plus docs": "canal-plus-docs",
+            "canal plus foot": "canal-plus-foot",
+            "canal plus formula": "canal-plus-formula1",
+            "canal plus grand ecran": "canal-plus-grand-ecran",
+            "cnews prime": "c-news-prime",
+            "cnews": "c-news",
+            "cstar": "c-star",
+            "cine plus famiz": "cine-plus-family",
+            "cine famiz": "cine-plus-family",            
+            "cine emotion": "cine-plus-emotion",
+            "cina plus classic": "cine-plus-classic",
+            "cine classic": "cine-plus-classic",
+            "cine frisson": "cine-plus-frisson",            
+            "automoto": "automoto-la-chaine",
+            "b smart": "b-smart",
+            "canal j": "canal-j",
+            "tf1 series films": "tf1-series-films",
+            "tf1 series & film": "tf1-series-films",
+            "ligue1 plus 10": "ligue-1plus-10",
+            "ligue 1 plus 2": "ligue-1plus-2",
+            "ligue1 plus 2": "ligue-1plus-2",
+            "ligue 1 plus 3": "ligue-1plus-3",
+            "ligue1 plus 3": "ligue-1plus-3",
+            "ligue 1 plus 4": "ligue-1plus-4",
+            "ligue1 plus 4": "ligue-1plus-4",
+            "ligue 1 plus 5": "ligue-1plus-5",
+            "ligue1 plus 5": "ligue-1plus-5",
+            "ligue 1 plus 6": "ligue-1plus-6",
+            "ligue1 plus 6": "ligue-1plus-6",
+            "ligue 1 plus 7": "ligue-1plus-7",
+            "ligue1 plus 7": "ligue-1plus-7",
+            "ligue 1 plus 8": "ligue-1plus-8",
+            "ligue1 plus 8": "ligue-1plus-8",
+            "ligue 1 plus 9": "ligue-1plus-9",
+            "ligue1 plus 9": "ligue-1plus-9",
+            "ligue 1 plus": "ligue-1plus",
+            "ligue1 plus": "ligue-1plus",
+             "rtl 9": "rtl9",
+             "rtl9": "rtl9"            
+        }
+
+    for key, filename in icons_map.items():
+        if key in clean:
+            return '%s%s-%s.png' % (base_url, filename, c_suffix)
+
+    normalized = re.sub(r'[^a-z0-9]+', '-', clean).strip('-')
+    if not normalized:
+        return ""
+
+    if any(k in clean for k in ["20", "6ter", "13 eme", "13eme", "ab moteurs", "animaux", "amazon", "action", "arte", "auto", "baby", "bet", "bfm", "boomerang", "boing", "box", "boxoffice", "c", "canal", "canal hd", "canal fhd", "canal decal hd", "cine", "dazn", "eleven", "elevensport", "euronews", "eurosport", "france", "ocs", "multisports", "kombat", "nat", "novelas", "nrj", "m6", "mangas", "mcm", "mdl", "mezzo", "mtv", "melody", "planet", "planete", "polar", "rmc", "tf1", "w9"]):
+        return "%s%s.png" % (mino_url, normalized)
+    
+    return '%s%s-%s.png' % (base_url, normalized, c_suffix)
+
+
+def showSearchAlpha():
+    oGui = cGui()
+    oInputParameterHandler = cInputParameterHandler()
+    sUrl = oInputParameterHandler.getValue('siteUrl')
+    alpha = oInputParameterHandler.getValue('sMovieTitle')
+
+    try:
+        urlFr = sUrl + '?region=FR&language=fr&sort=name&filter%5Bgroup%5D=France&search=' + alpha
+        oRequestHandler = cRequestHandler(urlFr)
+        data = oRequestHandler.request(True)
+        items = data['items']
+
+        # récupération de toutes les chaines !
+        cursor = data.get('nextCursor', None)
+        if cursor:
+            urlFr += '&cursor=%s' % cursor
+            oRequestHandler = cRequestHandler(urlFr)
+            data2 = oRequestHandler.request(True)
+            items += data2['items']
+
+        trouve = False
+        for item in items:
+            sTitle = item.get('name', '_Sans titre_')
+
+            if not sTitle.startswith(alpha):
+                if trouve:
+                    break       # on est passé à la lettre suivante
+                continue
+
+            if 'A LA CARTE' in sTitle or 'CANAL PLAY' in sTitle or 'CANALPLAY' in sTitle:
+                continue
+
+            trouve = True
+            
+            sTitle = sTitle.split('(')[0]
+            sIcon = item.get('logo', '')
+            sUrlPlay = item.get('url', '')
+            sDesc = getEPG(item)
+
+            try:
+                custom_icon = getLogo(sTitle)
+                if custom_icon:
+                    sIcon = custom_icon + "?reload=1"
+            except:
+                pass
+
+            if sUrlPlay:
+                oOutputParameterHandler = cOutputParameterHandler()
+                oOutputParameterHandler.addParameter('siteUrl', sUrlPlay)
+                oOutputParameterHandler.addParameter('sDesc', sDesc)
+                oGui.addMisc(SITE_IDENTIFIER, 'playLiveTV', sTitle, sIcon, sIcon, sDesc, oOutputParameterHandler)
+
+    except Exception:
+        pass
+
+    oGui.setEndOfDirectory()
+    
+    
+def showLiveTV(sSearch = ''):    
+    oGui = cGui()
+    oInputParameterHandler = cInputParameterHandler()
+    sUrl = oInputParameterHandler.getValue('siteUrl')
+    
+    sSearchTitle = False
+    if not sSearch:
+        sSearch = oInputParameterHandler.getValue('sMovieTitle')
+        if sSearch:
+            sSearch = sSearch.replace('&', '')
+            if '!' in sSearch:
+                sSearchTitle = True
+                sSearch = sSearch.replace('!', '')
+        else:
+            sSearch = ''
+
+    sCursor = oInputParameterHandler.getValue('cursor')
+    sGroup = oInputParameterHandler.getValue('group')
+
+    # Récupération propre du groupe
+    if sGroup and str(sGroup) not in ['False', 'None', '']:
+        active_group = str(sGroup)
+    else:
+        active_group = "France"
+
+    urlFr = sUrl + '?region=FR&language=fr&sort=name&filter%5Bgroup%5D=' + active_group
+    if sSearch:
+        urlFr += '&search=' + sSearch
+    if sCursor:
+        urlFr += '&cursor=' + sCursor
+    oRequestHandler = cRequestHandler(urlFr)
+    data = oRequestHandler.request(True)
+    if data and 'items' in data:
+        channels = data['items']
+        for item in channels:
+            sUrlPlay = item.get('url', '')
+            if not sUrlPlay:
+                continue
+
+            raw_title = item.get('name', 'Sans titre').split(' .')[0].split('(')[0].strip()
+            if 'A LA CARTE' in raw_title or 'CANAL PLAY' in raw_title or 'CANALPLAY' in raw_title  or 'ORANGE' in raw_title or 'OFFICE' in raw_title or 'FILMRISE' in raw_title:
+                continue
+            if 'AMAZON PRIME' in raw_title and not 'LIVE' in raw_title:
+                continue
+            
+            if sSearchTitle:
+                titleToSearch = raw_title.replace(' SD', '').replace(' HD', '').replace(' FHD', '').replace(' 4K', '').replace(' ULTRA', '').replace('360', '').replace(' ', '')
+                if (sSearch != raw_title) and titleToSearch not in sSearch.replace(' ', ''):
+                    continue
+
+            sTitle = raw_title
+            sIcon = item.get('logo', '')
+            
+            sDesc = getEPG(item)
+
+            try:
+                custom_icon = getLogo(raw_title, active_group)
+                if custom_icon:
+                    sIcon = custom_icon + "?reload=1"
+            except:
+                pass
+            
+            if sUrlPlay:
+                oOutputParameterHandler = cOutputParameterHandler()
+                oOutputParameterHandler.addParameter('siteUrl', sUrlPlay)
+                oOutputParameterHandler.addParameter('sMovieTitle', raw_title)
+                oOutputParameterHandler.addParameter('sDesc', sDesc)
+                oOutputParameterHandler.addParameter('sThumb', sIcon)
+                
+                oGui.addMisc(SITE_IDENTIFIER, 'playLiveTV', sTitle, sIcon, sIcon, sDesc, oOutputParameterHandler)
+
+        next_cursor = data.get('nextCursor', 0) or data.get('next')
+        if next_cursor and int(next_cursor) > 0:
+            oOutputParameterHandler = cOutputParameterHandler()
+            oOutputParameterHandler.addParameter('siteUrl', sUrl)
+            oOutputParameterHandler.addParameter('group', '' if sSearch else active_group)
+            oOutputParameterHandler.addParameter('cursor', str(next_cursor))
+            oGui.addNext(SITE_IDENTIFIER, 'showLiveTV', 'Suite', oOutputParameterHandler)
+            
+    oGui.setEndOfDirectory()
+
+            
+def playLiveTV():    
+    oGui = cGui()
+    oInputParameterHandler = cInputParameterHandler()
+    
+    sUrl = oInputParameterHandler.getValue('siteUrl')
+    sTitle = oInputParameterHandler.getValue('sMovieTitle')
+    sThumb = oInputParameterHandler.getValue('sThumb')
+    sDesc = oInputParameterHandler.getValue('sDesc')
+    
+    urlResolve = '%slive/resolve?url=%s' % (URL_MAIN, sUrl)
+    oRequestHandler = cRequestHandler(urlResolve)
+    data = oRequestHandler.request(True)
+    
+    stream_url = ""
+
+    if isinstance(data, dict):
+        stream_url = data.get("url", "")
+    elif isinstance(data, list) and len(data) > 0:
+        stream_url = data[0].get("url", "")
+        
+    if stream_url:
+        playable_url = stream_url #+ "|User-Agent=MediaHubMX/2"
+
+        oGuiElement = cGuiElement()
+        oGuiElement.setSiteName("VavooLive")
+        oGuiElement.setDescription(sDesc)
+        oGuiElement.setTitle(sTitle if sTitle else "Live TV")
+        oGuiElement.setMediaUrl(playable_url)
+        if sThumb:
+            oGuiElement.setIcon(sThumb)
+            oGuiElement.setThumbnail(sThumb)
+
+        oPlayer = cPlayer()
+        oPlayer.clearPlayList()
+        oPlayer.addItemToPlaylist(oGuiElement)
+        oPlayer.startPlayer()
+        return
+
+    oGui.setEndOfDirectory()
+
+
+# --- EPG & BARRE DE PROGRESSION ---
+def getEPG(item):
+    now_time = datetime.now()
+    sDesc = ''
+    epg_data = item.get('epg')
+    if epg_data and isinstance(epg_data, list) and len(epg_data) > 0:
+        try:
+            oUtil = cUtil()
+            curr = epg_data[0]
+            now_title = curr.get('name') or curr.get('title') or ''
+            prog_desc = curr.get('description') or curr.get('overview') or ''
+            if now_title and 'No Data' not in now_title:
+                start_ts = curr.get('start') or curr.get('startTime') or curr.get('time')
+                end_ts = curr.get('stop') or curr.get('endTime') or curr.get('end')
+                sDesc += '[COLOR darkgray]En cours :[/COLOR][CR][B]%s[/B]' % now_title
+                if start_ts and end_ts:
+                    try:
+                        s_time = oUtil.timestampToLocal(start_ts)
+                        e_time = oUtil.timestampToLocal(end_ts)
+                        if e_time > s_time:
+                            total_duration = e_time - s_time
+                            elapsed = now_time - s_time
+                            percent = max(0, min(100, int(elapsed.total_seconds() * 100 / total_duration.total_seconds())))
+                            filled = int(10 * percent / 100)
+                            bar_rouge = '▬' * filled
+                            bar_grise = '▬' * (10 - filled)
+                            start_str = s_time.strftime('%H:%M')
+                            end_str = e_time.strftime('%H:%M')
+                            if e_time > now_time:
+                                delta = e_time - now_time
+                                remaining_min = '%02d:%02d' % (delta.days * 24 + delta.seconds // 3600, (delta.seconds % 3600) // 60)
+                                sDesc += '[CR][COLOR white]%s - %s | Reste %s min[/COLOR]' % (start_str, end_str, remaining_min)
+                            else:
+                                sDesc += '[CR][COLOR white]%s - %s[/COLOR]' % (start_str, end_str)
+                            sDesc += '[CR][COLOR red]%s[/COLOR][COLOR darkgray]%s[/COLOR] [COLOR red]%d%%[/COLOR]' % (bar_rouge, bar_grise, percent)
+                    except Exception as e:
+                        VSlog(e)
+                        pass
+                        
+            if prog_desc:
+                sDesc += '[COLOR white]%s[/COLOR]' % prog_desc[:300]
+        
+            if len(epg_data) > 1:
+                next_item = epg_data[1]
+                next_title = next_item.get('name') or next_item.get('title') or ''
+                if next_title and 'No Data' not in next_title:
+                    next_start = next_item.get('start') or next_item.get('startTime') or next_item.get('time')
+                    next_time_str = ""
+                    if next_start:
+                        s_next = oUtil.timestampToLocal(next_start)
+                        if s_next >= e_time: # si debut du programme suivant commence avant la fin du programme courant, alors il n'y a plus de programme
+                            next_time_str = s_next.strftime('%H:%M')
+                            sDesc += '[CR][COLOR grey]A suivre à %s :[/COLOR][CR]%s' % (next_time_str, next_title)
+        except Exception as e:
+            VSlog(e)
+            pass
+    
+    if not sDesc:
+        sDesc = item.get('description', 'Aucun programme disponible')
+    return sDesc
+    

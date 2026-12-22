@@ -105,16 +105,11 @@ class dialog:
             return list_url[ret]
         return ''
 
-    def VSinfo(self, desc, title='vStream', iseconds=0, sound=False):
-        if (iseconds == 0):
-            iseconds = 1000
-        else:
-            iseconds = iseconds * 1000
-
+    def VSinfo(self, desc, title='vStream', iseconds=1, sound=False):
         if (addon().getSetting('Block_Noti_sound') == 'true'):
             sound = True
 
-        return self.DIALOG.notification(str(title), str(desc), xbmcgui.NOTIFICATION_INFO, iseconds, sound)
+        return self.DIALOG.notification(str(title), str(desc), xbmcgui.NOTIFICATION_INFO, iseconds*1000, sound)
 
     def VSerror(self, e):
         return self.DIALOG.notification('vStream', 'Erreur: ' + str(e), xbmcgui.NOTIFICATION_ERROR, 2000), VSlog('Erreur: ' + str(e))
@@ -151,6 +146,8 @@ class empty:
     def VSclose(self, dialog):
         pass
 
+    def getProgress(self):
+        return 100  # simuler la fin de la progression
 
 # Basé sur UrlResolver
 class CountdownDialog(object):
@@ -237,8 +234,10 @@ class CountdownDialog(object):
 
 
 class progress:
+    PROGRESS = None
+
     def __init__(self):
-        self.PROGRESS = None
+#        self.PROGRESS = None
         self.COUNT = 0
 
     def VScreate(self, title='', desc='', large=False):
@@ -255,22 +254,21 @@ class progress:
         if dlgId != 9999 and dlgId != 10138:  # 9999 = None
             return empty()
 
-        if self.PROGRESS == None:
+        if progress.PROGRESS == None:
             if not title:
                 title = addon().VSlang(30140)
-            
-            if large:
-                self.PROGRESS = xbmcgui.DialogProgress()
-            elif ADDONVS.getSetting('spinner_small') == 'true':
-                self.PROGRESS = xbmcgui.DialogProgressBG()
             else:
-                self.PROGRESS = xbmcgui.DialogProgress()
-            self.PROGRESS.create(title, desc)
+                title = str(title)
+            if large:
+                progress.PROGRESS = xbmcgui.DialogProgress()
+            else:
+                progress.PROGRESS = xbmcgui.DialogProgressBG()
+            progress.PROGRESS.create(title, desc)
 
         return self
 
     def VSupdate(self, dialog, total, text='', search=False):
-        if not self.PROGRESS:    # Déjà refermé
+        if not progress.PROGRESS:    # Déjà refermé
             return
 
         if not search and window(10101).getProperty('search') == 'true':
@@ -282,25 +280,27 @@ class progress:
         self.COUNT += 1
         iPercent = int(float(self.COUNT * 100) / total)
         text += ' : ' + str(self.COUNT) + '/' + str(total) + '\n'
-        if isinstance(self.PROGRESS, xbmcgui.DialogProgress):
-            self.PROGRESS.update(iPercent, text )
+        if isinstance(progress.PROGRESS, xbmcgui.DialogProgress):
+            progress.PROGRESS.update(iPercent, text )
         else:
-            self.PROGRESS.update(iPercent, message = text )
+            progress.PROGRESS.update(iPercent, message = text )
 
     def iscanceled(self):
-        if isinstance(self.PROGRESS, xbmcgui.DialogProgress):
-            return self.PROGRESS.iscanceled()
+        if isinstance(progress.PROGRESS, xbmcgui.DialogProgress):
+            return progress.PROGRESS.iscanceled()
         return False
 
-    def VSclose(self, dialog=''):
-        if not self.PROGRESS:
+    def VSclose(self, dialog=None):
+        if not progress.PROGRESS:
             return  # Déjà fermée
 
         if window(10101).getProperty('search') == 'true':
             return
 
-        if self.PROGRESS:  # test si pas fermé entre-temps
-            self.PROGRESS.close()
+        if progress.PROGRESS:  # test si pas fermé entre-temps
+            prgToClose = progress.PROGRESS
+            progress.PROGRESS = None
+            prgToClose.close()
 
     def getProgress(self):
         return self.COUNT
@@ -328,7 +328,7 @@ https://codedocs.xyz/xbmc/xbmc/group__python__xbmcgui__listitem.html#ga0b7116686
 
 
 class listitem(xbmcgui.ListItem):
-    def __init__(self, label='', label2='', iconImage='', thumbnailImage='', path=''):
+    def __init__(self, label='', label2=''):
         pass
 
     # Permet l'ajout d'un menu après la création d'un item
@@ -451,6 +451,7 @@ class siteManager:
 
     SITES = 'sites'
     ACTIVE = 'active'
+    CLOUDFLARE = 'cloudflare'
     LABEL = 'label'
     URL_MAIN = 'url'
 
@@ -475,13 +476,25 @@ class siteManager:
 
         # Chargement des properties
         try:
-            self.data = json.load(open(self.propertiesPath))
+            with open(self.propertiesPath, 'r') as f:
+                self.data = json.load(f)
         except IOError:
             # le fichier n'existe pas, on le crée à partir des settings par défaut
             xbmcvfs.copy(self.defaultPath, path)
-            self.data = json.load(open(self.propertiesPath))
+            with open(self.propertiesPath, 'r') as f:
+                self.data = json.load(f)
             
 
+    # site désactivé par la team
+    def isEnable(self, sourceName):
+        return self.getDefaultProperty(sourceName, self.ACTIVE) == 'True'
+
+    # site identifié par la team comme étant protégé par Cloudflare, false par défaut si non renseigné
+    def isCloudFlare(self, sourceName):
+        return self.getDefaultProperty(sourceName, self.CLOUDFLARE) == 'True'
+
+    
+    # sites désactivé par l'utilisateur
     def isActive(self, sourceName):
         return self.getProperty(sourceName, self.ACTIVE) == 'True'
     
@@ -523,14 +536,15 @@ class siteManager:
             # ... et on l'enregistre
             value = defaultProps.get(propName)
             self.setProperty(sourceName, propName, value)
-            self.save()
             return value
 
 
     def setProperty(self, sourceName, propName, value):
         sourceData = self._getDataSource(sourceName)
         if sourceData:
-            sourceData[propName] = str(value)
+            if propName not in sourceData or sourceData[propName] != value:
+                sourceData[propName] = str(value)
+                self.save()
 
     def setDefaultProps(self, props):
         self.defaultData = props
@@ -557,14 +571,15 @@ class siteManager:
 
         # Chargement des properties par défaut
         if not self.defaultData:
-            self.defaultData = json.load(open(self.defaultPath))
+            with open(self.defaultPath, 'r') as f:
+                self.defaultData = json.load(f)
 
         # Retrouver la prop par défaut
-        sourceData = self.defaultData[self.SITES].get(sourceName) if self.SITES in self.defaultData else None
+        sourceData = self.defaultData[self.SITES].get(sourceName) if self.defaultData and self.SITES in self.defaultData else None
         
         # pas de valeurs par défaut, on en crée à la volée
         if not sourceData:
-            sourceData = {self.ACTIVE : 'False', self.LABEL : sourceName, self.URL_MAIN : sourceName}
+            return {}
 
         return sourceData
     
@@ -587,7 +602,7 @@ class addonManager:
 
     # Vérifie la présence d'un addon
     def isAddonExists(self, addon_id):
-        return xbmc.getCondVisibility('System.HasAddon(%s)' % addon_id) == 0
+        return not xbmc.getCondVisibility('System.HasAddon(%s)' % addon_id) == 0
 
     # Active/desactive un addon
     def enableAddon(self, addon_id, enable='True'):
@@ -612,3 +627,16 @@ class addonManager:
         except KeyError:
             VSlog('enable_addon received an unexpected response - ' + addon_id, xbmc.LOGERROR)
             return False
+
+    # change le setting d'un addon
+    def setSettingAddon(self, addon_id, param, value):
+        if not self.isAddonExists(addon_id):
+            self.installAddon(addon_id)
+        if self.isAddonExists(addon_id):
+            oldValue = xbmcaddon.Addon(id=addon_id).getSetting(param)
+            if value != oldValue:
+                return xbmcaddon.Addon(id=addon_id).setSetting(param, value)
+            return True
+        return False
+
+

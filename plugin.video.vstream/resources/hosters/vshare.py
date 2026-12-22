@@ -1,8 +1,8 @@
-#-*- coding: utf-8 -*-
-#Vstream https://github.com/Kodi-vStream/venom-xbmc-addons
-#test sur http://vshare.eu/embed-wuqinr62cpn6-703x405.html
-#         http://vshare.eu/embed-cxmr4o8l2waa-703x405.html
-#         http://vshare.eu/embed-cxmr4o8l2waa703x405.html erreur code streambb
+# -*- coding: utf-8 -*-
+# vStream https://github.com/Kodi-vStream/venom-xbmc-addons
+# test sur http://vshare.eu/embed-wuqinr62cpn6-703x405.html
+#          http://vshare.eu/embed-cxmr4o8l2waa-703x405.html
+#          http://vshare.eu/embed-cxmr4o8l2waa703x405.html erreur code streambb
 import re
 
 from resources.lib.handler.requestHandler import cRequestHandler
@@ -10,8 +10,8 @@ from resources.hosters.hoster import iHoster
 from resources.lib.parser import cParser
 from resources.lib.packer import cPacker
 
-class cHoster(iHoster):
 
+class cHoster(iHoster):
     def __init__(self):
         iHoster.__init__(self, 'vshare', 'Vshare')
 
@@ -19,9 +19,11 @@ class cHoster(iHoster):
         return False
 
     def setUrl(self, url):
-        self._url = str(url)
-        self._url = re.sub('-*\d{3,4}x\d{3,4}', '', self._url)
-        self._url = self._url.replace('https', 'http')
+        url = str(url)
+        url = re.sub('-*\d{3,4}x\d{3,4}', '', url)
+        url = url.replace('https', 'http')
+        super(cHoster, self).setUrl(url)
+        
 
     def _getMediaLinkForGuest(self):
         oRequest = cRequestHandler(self._url)

@@ -19,9 +19,9 @@ class cHoster(iHoster):
         return False
 
     def setUrl(self, url):
-        self._url = str(url)
-        if not self._url.endswith('.html'):
-            self._url = self._url + '.html'
+        if not url.endswith('.html'):
+            url = url + '.html'
+        super(cHoster, self).setUrl(url)
 
     def _getMediaLinkForGuest(self, api_call=None):
         oRequest = cRequestHandler(self._url)
@@ -53,7 +53,7 @@ class cHoster(iHoster):
                 sPattern = 'src:"([^"]+)"'
                 aResult = oParser.parse(sHtmlContent2, sPattern)
                 if aResult[0]:
-                    api_call = aResult[1][0].replace(',','').replace('.urlset','')
+                    api_call = aResult[1][0].replace(',', '').replace('.urlset', '')
 
         if not api_call:
             sPattern = 'sources: *\[{src: "([^"]+)", *type: "video/mp4"'

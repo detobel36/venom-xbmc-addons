@@ -1,13 +1,11 @@
 # -*- coding: utf-8 -*-
 # vStream https://github.com/Kodi-vStream/venom-xbmc-addons
 
-import json
-import xbmcvfs
-import xbmc
+import re
 
 from resources.lib.comaddon import dialog, addon, VSlog, VSPath, isMatrix, VSProfil
 from resources.lib.handler.inputParameterHandler import cInputParameterHandler
-from resources.lib.util import QuotePlus, Unquote
+from resources.lib.util import QuotePlus, Unquote, cUtil
 
 SITE_IDENTIFIER = 'cDb'
 SITE_NAME = 'DB'
@@ -45,7 +43,7 @@ class cDb(object):
             if self.dbcur.fetchone() is None:
                 self._create_tables()
             return self
-            
+
         except:
             VSlog('Error: Unable to access to %s' % REALDB)
             pass
@@ -86,14 +84,21 @@ class cDb(object):
 
         sql_create = "CREATE TABLE IF NOT EXISTS watched ("\
                      "addon_id integer PRIMARY KEY AUTOINCREMENT, "\
+                     "tmdb_id TEXT, "\
+                     "title_id TEXT, "\
                      "title TEXT, "\
+                     "siteurl TEXT, "\
+                     "site TEXT, "\
+                     "fav TEXT, "\
                      "cat TEXT, "\
-                     "UNIQUE(title)"\
+                     "season integer, "\
+                     "UNIQUE(title_id)"\
                      ");"
         self.dbcur.execute(sql_create)
 
         sql_create = "CREATE TABLE IF NOT EXISTS favorite ("\
                      "addon_id integer PRIMARY KEY AUTOINCREMENT, "\
+                     "tmdb_id TEXT, "\
                      "title TEXT, "\
                      "siteurl TEXT, "\
                      "site TEXT, "\
@@ -155,7 +160,7 @@ class cDb(object):
         else:
             data = data.encode().decode()
 
-        return data
+        return data.strip()
 
     # ***********************************
     #   History fonctions
@@ -168,22 +173,30 @@ class cDb(object):
         disp = meta['disp']
         icon = 'icon.png'
 
+        # on ne garde l'historique que pour les films, séries, animes, doc, drama
+        if disp not in ('1', '2', '3', '5', '9'):
+            return
+        
         try:
             ex = 'INSERT INTO history (title, disp, icone) VALUES (?, ?, ?)'
             self.dbcur.execute(ex, (title, disp, icon))
             self.db.commit()
             VSlog('SQL INSERT history Successfully')
         except Exception as e:
-            if 'UNIQUE constraint failed' in e.message:
+            if 'UNIQUE constraint failed' in str(e):
                 ex = "UPDATE history set title = '%s', disp = '%s', icone= '%s' WHERE title = '%s'" % (title, disp, icon, title)
                 self.dbcur.execute(ex)
                 self.db.commit()
                 VSlog('SQL UPDATE history Successfully')
-            VSlog('SQL ERROR INSERT, title = %s, %s' % (title, e))
+            else:
+                VSlog('SQL ERROR INSERT, title = %s, %s' % (title, e))
             pass
 
-    def get_history(self):
-        sql_select = 'SELECT * FROM history ORDER BY addon_id DESC'
+    def get_history(self, cat = None):
+        if cat:
+            sql_select = 'SELECT * FROM history where disp = %s ORDER BY addon_id DESC' % cat
+        else:
+            sql_select = 'SELECT * FROM history ORDER BY addon_id DESC'
 
         try:
             self.dbcur.execute(sql_select)
@@ -221,11 +234,26 @@ class cDb(object):
         title = meta['title']
         if not title:
             return
-        cat = meta['cat'] if 'cat' in meta else '1'
 
-        ex = 'INSERT or IGNORE INTO watched (title, cat) VALUES (?, ?)'
+        titleWatched = meta['titleWatched'].replace(' ', '')
+        cat = meta['cat'] if 'cat' in meta else '1'
+        siteurl = QuotePlus(meta['siteurl'])
+        tmdbId = meta['tmdbId'] if 'tmdbId' in meta else ''
+        site = meta['site']
+        fav = meta['fav']
+        season = meta['season'] if 'season' in meta else ''
+
+        # on enleve avant de remettre pour retrier
+        ex = "DELETE FROM watched WHERE title_id = '%s' and cat = '%s'" % (titleWatched, cat)
         try:
-            self.dbcur.execute(ex, (title, cat))
+            self.dbcur.execute(ex)
+        except Exception as e:
+            VSlog('SQL ERROR - ' + ex)
+            pass
+
+        ex = 'INSERT or IGNORE INTO watched (tmdb_id, title_id, title, siteurl, site, cat, fav, season) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        try:
+            self.dbcur.execute(ex, (tmdbId, titleWatched, title, siteurl, site, cat, fav, season))
             self.db.commit()
             VSlog('SQL INSERT watched Successfully')
         except Exception as e:
@@ -235,19 +263,40 @@ class cDb(object):
                     self.db.commit()
                     VSlog('Table recreated : watched')
 
-                    # Deuxieme tentative
-                    self.dbcur.execute(ex, (title, cat))
+                if 'named tmdb_id' in str(e):  # ajout nouvelle colonne 'tmdb_id'
+                    self.dbcur.execute("ALTER TABLE watched add column tmdb_id TEXT")
                     self.db.commit()
+                    VSlog('Table recreated : watched')
+
+                if 'named season' in str(e):  # ajout nouvelle colonne 'season'
+                    self.dbcur.execute("ALTER TABLE watched add column season integer")
+                    self.db.commit()
+                    VSlog('Table recreated : watched')
+
+                # Deuxieme tentative
+                self.dbcur.execute(ex, (tmdbId, titleWatched, title, siteurl, site, cat, fav, season))
+                self.db.commit()
             else:
                 VSlog('SQL ERROR INSERT watched : title = %s' % e)
 
+        # Lecture d'une episode, on retient aussi la saison
+        if cat == "8":
+            oUtil = cUtil()
+            meta['cat'] = 4
+            meta['fav'] = meta['seasonFunc']
+            meta['siteurl'] = meta['seasonUrl']
+            meta['title'] = oUtil.getEpisodeTitre(title)[0]
+            meta['titleWatched'] = oUtil.getEpisodeTitre(titleWatched)[0]
+            self.insert_watched(meta)
+
     def get_watched(self, meta):
-        title = meta['title']
+        title = meta['titleWatched']
         if not title:
             return False
+        title = title.replace(' ', '')
         cat = meta['cat'] if 'cat' in meta else '1'
 
-        sql_select = "SELECT * FROM watched WHERE title = '%s'" % title
+        sql_select = "SELECT * FROM watched WHERE title_id = '%s'" % title
 
         try:
             self.dbcur.execute(sql_select)
@@ -260,39 +309,105 @@ class cDb(object):
                 if matchedcat:
                     return int(matchedcat) == int(cat)
 
-            if matchedrow:
-                return True
-            return False
+            return True if matchedrow else False
         except Exception as e:
             if 'no such column' in str(e) or 'no column named' in str(e) or 'no such table' in str(e):
-                # Deuxieme tentative, sans la cat
-                sql_select = "SELECT * FROM watched WHERE title = '%s'" % title
-                self.dbcur.execute(sql_select)
-                return 1 if self.dbcur.fetchall() else 0
-            else:
-                VSlog('SQL ERROR %s' % sql_select)
+                self.convertWatched()    # MAJ du modele de table
+                # Deuxieme tentative
+                try:
+                    self.dbcur.execute(sql_select)
+                    matchedrow = self.dbcur.fetchall()
+                    return True if matchedrow else False
+                except Exception as e:
+                    VSlog('SQL ERROR %s' % sql_select)
             return False
 
+    def get_catWatched(self, cat):
+        
+        sql_select = "SELECT tmdb_id, * FROM watched"
+
+        if cat:
+            sql_select += " where cat = '%s'" % cat
+
+        sql_select += " order by addon_id DESC"
+
+        try:
+            self.dbcur.execute(sql_select)
+            matchedrow = self.dbcur.fetchall()
+            return matchedrow
+
+        except Exception as e:
+            if 'no such column' in str(e) or 'no column named' in str(e) or 'no such table' in str(e):
+                self.convertWatched()    # MAJ du modele de table
+                try:    # 2eme tentative
+                    self.dbcur.execute(sql_select)
+                    matchedrow = self.dbcur.fetchall()
+                    return matchedrow
+                except Exception as e:
+                    pass
+            VSlog('SQL ERROR : %s' % sql_select)
+        return None
+        
+
     def del_watched(self, meta):
-        title = meta['title']
+        title = meta['titleWatched']
         if not title:
             return
 
-        sql_select = "DELETE FROM watched WHERE title = '%s'" % title
+        tmdbId = meta['tmdbId'] if 'tmdbId' in meta else ''
+        if tmdbId:
+            sql_select = "DELETE FROM watched WHERE tmdb_id = '%s'" % tmdbId
+        else:
+            sql_select = "DELETE FROM watched WHERE title_id = '%s'" % title
         try:
             self.dbcur.execute(sql_select)
             self.db.commit()
             return False, False
         except Exception as e:
             VSlog('SQL ERROR %s' % sql_select)
-            return False, False
+        return False, False
+
+
+    # conversion de l'ancienne table watched
+    def convertWatched(self):
+        try:
+            self.dbcur.execute("ALTER TABLE watched RENAME COLUMN title TO title_id")
+        except Exception as e:
+            pass
+        try:
+            self.dbcur.execute("ALTER TABLE watched add title TEXT")
+        except Exception as e:
+            pass
+        try:
+            self.dbcur.execute("ALTER TABLE watched add tmdb_id TEXT")
+        except Exception as e:
+            pass
+        try:
+            self.dbcur.execute("ALTER TABLE watched add siteurl TEXT")
+        except Exception as e:
+            pass
+        try:
+            self.dbcur.execute("ALTER TABLE watched add site TEXT")
+        except Exception as e:
+            pass
+        try:
+            self.dbcur.execute("ALTER TABLE watched add fav TEXT")
+        except Exception as e:
+            pass
+        try:
+            self.dbcur.execute("ALTER TABLE watched add season integer")
+        except Exception as e:
+            pass
+        
+        return
+    
 
     # ***********************************
     #   Resume fonctions
     # ***********************************
 
     def insert_resume(self, meta):
-        title = self.str_conv(meta['title'])
+        title = self.str_conv(meta['titleWatched']).replace(' ', '')
         site = QuotePlus(meta['site'])
         point = meta['point']
         total = meta['total']
@@ -319,7 +434,7 @@ class cDb(object):
                 VSlog('SQL ERROR INSERT : %s' % e)
 
     def get_resume(self, meta):
-        title = self.str_conv(meta['title'])
+        title = self.str_conv(meta['titleWatched'])
         # site = QuotePlus(meta['site'])
 
         sql_select = "SELECT point, total FROM resume WHERE title = '%s'" % title
@@ -341,16 +456,17 @@ class cDb(object):
         return False, False
 
     def del_resume(self, meta):
-        title = QuotePlus(meta['title'])
+        sTitleWatched = meta['titleWatched']
+        if not sTitleWatched:
+            return False, False
 
-        sql_select = "DELETE FROM resume WHERE title = '%s'" % title
-
+        sql_delete = "DELETE FROM resume WHERE title = '%s'" % QuotePlus(sTitleWatched)
         try:
-            self.dbcur.execute(sql_select)
+            self.dbcur.execute(sql_delete)
             self.db.commit()
             return False, False
         except Exception as e:
-            VSlog('SQL ERROR %s' % sql_select)
+            VSlog('SQL ERROR %s' % sql_delete)
             return False, False
 
     #  ***********************************
@@ -368,22 +484,34 @@ class cDb(object):
             sIcon = meta['icon']
 
         try:
-            ex = 'INSERT INTO favorite (title, siteurl, site, fav, cat, icon, fanart) VALUES (?, ?, ?, ?, ?, ?, ?)'
-            self.dbcur.execute(ex, (title, siteurl, meta['site'], meta['fav'], meta['cat'], sIcon, meta['fanart']))
-
+            ex = 'INSERT INTO favorite (title, tmdb_id, siteurl, site, fav, cat, icon, fanart) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            self.dbcur.execute(ex, (title, meta['tmdbId'], siteurl, meta['site'], meta['fav'], meta['cat'], sIcon, meta['fanart']))
             self.db.commit()
 
-            dialog().VSinfo(addon().VSlang(30042), meta['title'])
-            VSlog('SQL INSERT favorite Successfully')
+            dialog().VSinfo(addon().VSlang(30042), meta['title'], 4)
+            VSlog('SQL INSERT favorite Successfully - ' + meta['title'])
         except Exception as e:
-            if 'UNIQUE constraint failed' in e.message:
+            if 'no such column' in str(e) or 'no column named' in str(e) or 'no such table' in str(e):
+
+                # ajout de la nouvelle colonne TMDB_id
+                if "tmdb_id" not in [row[1] for row in self.dbcur.execute("PRAGMA table_info(favorite)")]:
+                    self.dbcur.execute("ALTER TABLE favorite ADD COLUMN tmdb_id TEXT")
+                    self.db.commit()
+                    VSlog('add column : tmdbID')
+
+                # Deuxieme tentative
+                self.dbcur.execute(ex, (title, meta['tmdbId'], siteurl, meta['site'], meta['fav'], meta['cat'], sIcon, meta['fanart']))
+                self.db.commit()
+
+            if 'UNIQUE constraint failed' in str(e):
                 dialog().VSinfo(addon().VSlang(30043), meta['title'])
             VSlog('SQL ERROR INSERT : %s' % e)
             pass
 
     def get_bookmark(self):
 
-        sql_select = 'SELECT * FROM favorite order by addon_id desc'
+        # getBookmark recherchre la cat à la 6e position
+        sql_select = 'SELECT addon_id, title, siteurl, site, fav, cat, icon, fanart, tmdb_id FROM favorite order by addon_id desc'
 
         try:
             self.dbcur.execute(sql_select)
@@ -453,24 +581,19 @@ class cDb(object):
             return
 
         title = self.str_conv(meta['title'])
-        titleWatched = self.str_conv(meta['titleWatched'])
+        titleWatched = self.str_conv(meta['titleWatched']).replace(' ', '')
         siteurl = QuotePlus(meta['siteurl'])
         cat = meta['cat']
         saison = meta['season'] if 'season' in meta else ''
-        sTmdbId = meta['sTmdbId'] if 'sTmdbId' in meta else ''
+        sTmdbId = meta['tmdbId'] if 'tmdbId' in meta else ''
 
-        ex = "DELETE FROM viewing WHERE title_id = '%s' and cat = '%s'" % (titleWatched, cat)
-        try:
-            self.dbcur.execute(ex)
-        except Exception as e:
-            VSlog('SQL ERROR - ' + ex)
-            pass
+        # on enleve avant de remettre pour retrier
+        self.del_viewing(meta)
 
         try:
             ex = 'INSERT INTO viewing (tmdb_id, title_id, title, siteurl, site, fav, cat, season) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
             self.dbcur.execute(ex, (sTmdbId, titleWatched, title, siteurl, meta['site'], meta['fav'], cat, saison))
             self.db.commit()
-
             VSlog('SQL INSERT viewing Successfully')
         except Exception as e:
             if 'no such column' in str(e) or 'no column named' in str(e) or 'no such table' in str(e):
@@ -478,7 +601,7 @@ class cDb(object):
                 VSlog('Table recreated : viewing')
 
                 # Deuxieme tentative
-                self.dbcur.execute(ex, (meta['sTmdbId'], titleWatched, title, siteurl, meta['site'], meta['fav'], meta['cat'], saison, episode))
+                self.dbcur.execute(ex, (sTmdbId, titleWatched, title, siteurl, meta['site'], meta['fav'], cat, saison))
                 self.db.commit()
             else:
                 VSlog('SQL ERROR INSERT : %s' % e)
@@ -499,14 +622,14 @@ class cDb(object):
     def del_viewing(self, meta):
         sTitleWatched = meta['titleWatched'] if 'titleWatched' in meta else None
 
-        sql_deleteCat = ""
-        if not sTitleWatched:       # delete all
+        if not sTitleWatched:       # delete a category or all
             sql_delete = "DELETE FROM viewing"
-        else:
-            sql_deleteTitle = "DELETE FROM viewing WHERE title_id = '%s'" % sTitleWatched
             if 'cat' in meta:
-                sql_deleteCat = " and cat = '%s'" % meta['cat']
-            sql_delete = sql_deleteTitle + sql_deleteCat
+                sql_delete += " where cat = '%s'" % meta['cat']
+        else:
+            sql_delete= "DELETE FROM viewing WHERE title_id = '%s'" % sTitleWatched
+            if 'cat' in meta:
+                sql_delete += " and cat = '%s'" % meta['cat']
 
         update = 0
         try:
@@ -514,10 +637,17 @@ class cDb(object):
             self.db.commit()
             update = self.db.total_changes
 
-            # si pas trouvé, on essaie sans la cat, juste le titre
-            if not update and sql_deleteCat:
-                del meta['cat']
-                return self.del_viewing(meta)
+            # si pas trouvé
+            if not update and sTitleWatched:
+                # si série, on essaie les saisons S01 -> S1
+                if meta['cat'] == '4' and '_S0' in sTitleWatched:
+                    meta['titleWatched'] = meta['titleWatched'].replace('_S0', '_S')
+                    return self.del_viewing(meta)
+    
+                # on essaie sans la cat, juste le titre
+                if 'cat' in meta:
+                    del meta['cat']
+                    return self.del_viewing(meta)
 
             return True
         except Exception as e:
@@ -541,7 +671,6 @@ class cDb(object):
             self.dbcur.execute(ex, (title, url, sPath, meta['cat'], sIcon, '', '', 0))
             self.db.commit()
             VSlog('SQL INSERT download Successfully')
-            dialog().VSinfo(addon().VSlang(30042), meta['title'])
         except Exception as e:
             VSlog('SQL ERROR INSERT into download')
             pass
