@@ -1,18 +1,11 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.vstream" name="vStream" version="4.3.4" provider-name="venom-xbmc-addons">
+<addon id="plugin.video.vstream" name="vStream" version="4.3.5" provider-name="venom-xbmc-addons">
     <requires>
-
-        <trycatch>
-            <try>
-                <import addon="xbmc.python" version="3.0.0"/>
-            </try>
-            <catch>
-                <import addon="xbmc.python" version="2.24.0"/>
-            </catch>
-        </trycatch>
+        <import addon="xbmc.python" version="3.0.0"/>
         <import addon="repository.vstream"/>
         <import addon="script.module.qrcode"/>
         <import addon="script.module.requests"/>
+        <import addon="script.module.jexflow" version="0.1.0"/>
         <import addon="script.module.dnspython" optional="true"/>
         <!-- Pour le DEBUG        <import addon="script.module.pydevd" version="4.4.0"/> -->
     </requires>
@@ -65,8 +58,8 @@
         <disclaimer lang="en_US">vStream is a video streaming addon</disclaimer>
         <platform>all</platform>
         <license>GNU GENERAL PUBLIC LICENSE</license>
-        <forum>https://github.com/Kodi-vStream/venom-xbmc-addons/issues</forum>
-        <source>https://github.com/Kodi-vStream/venom-xbmc-addons/</source>
+        <forum>https://github.com/detobel36/venom-xbmc-addons/issues</forum>
+        <source>https://github.com/detobel36/venom-xbmc-addons/</source>
         <assets>
             <icon>icon.png</icon>
             <fanart>fanart.jpg</fanart>

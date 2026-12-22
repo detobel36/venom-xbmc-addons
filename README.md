@@ -36,13 +36,9 @@ Le Discord des alKODIques, pour des discussions générales autour de kodi avec 
 
 ## Installer !
 
-Ajouter cette adresse dans le gestionnaire de fichiers de KODI : "Gestionnaire de fichier" / "Ajouter une source"<br>
-Chemin : https://kodi-vstream.github.io/repo/<br>
-Nom : "vStream repo"<br>
-<br>
-Puis dans kodi "Extensions" / "installer depuis un fichier zip", installer le repository.vstream-x.x.x.zip depuis cette nouvelle source "vStream repo".<br>
-<br>
-Pour enfin installer vStream, il faut passer par le menu Kodi : "Extensions" / "Installer depuis un dépôt" et se rendre dans le dépôt installé juste avant.<br>
+Téléchargez puis installez le dépôt Kodi vStream depuis [la page du dépôt GitHub Pages](https://detobel36.github.io/venom-xbmc-addons/repo/). Dans Kodi, utilisez **Extensions** / **Installer depuis un fichier zip** et sélectionnez le ZIP `repository.vstream` téléchargé.
+<br><br>
+Une fois le dépôt installé, installez vStream depuis **Extensions** / **Installer depuis un dépôt**. Le dépôt fournit également automatiquement `script.module.jexflow` et les autres dépendances nécessaires.
 
 
 Cette méthode en détail : https://kodi-vstream.github.io/docs/installation/
@@ -50,7 +46,7 @@ Cette méthode en détail : https://kodi-vstream.github.io/docs/installation/
 
 Ou télécharger le ZIP du repository :
 
-[![images](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Repository-blue.svg?style=for-the-badge)](https://github.com/Kodi-vStream/venom-xbmc-addons/releases/tag/0.0.4)
+[![images](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Repository-blue.svg?style=for-the-badge)](https://detobel36.github.io/venom-xbmc-addons/repo/)
 
 [![images](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-QRcode-blue.svg?style=for-the-badge)](https://user-images.githubusercontent.com/47307622/154670423-a0265564-4e40-419d-b3d2-5237d4cd0b85.png)
 

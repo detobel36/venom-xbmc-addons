@@ -8,7 +8,7 @@ Bonjour et merci pour vos encouragements et votre soutien.
 - Choisissez correctement la bonne catégorie d'issue: (Bug, Idée, Autre).
 
 Repository vStream:
-https://github.com/Kodi-vStream/venom-xbmc-addons/tree/master/repo/repository.vstream
+https://github.com/detobel36/venom-xbmc-addons/tree/master/repository.vstream
 
 Wiki vStream:
 https://kodi-vstream.github.io/
