@@ -1,0 +1,37 @@
+{
+  "description": "Smoke tests against broadly known titles. At least one hit per source is a basic health signal, not proof that its full catalogue works.",
+  "cases": [
+    {
+      "media": "movies",
+      "query": "Inception",
+      "expected_titles": ["Inception"]
+    },
+    {
+      "media": "movies",
+      "query": "Matrix",
+      "expected_titles": ["Matrix"]
+    },
+    {
+      "media": "movies",
+      "query": "The Dark Knight",
+      "expected_titles": [
+        "The Dark Knight Le Chevalier noir"
+      ]
+    },
+    {
+      "media": "series",
+      "query": "Breaking Bad",
+      "expected_titles": ["Breaking Bad"]
+    },
+    {
+      "media": "series",
+      "query": "Game of Thrones",
+      "expected_titles": ["Game of Thrones"]
+    },
+    {
+      "media": "series",
+      "query": "Stranger Things",
+      "expected_titles": ["Stranger Things"]
+    }
+  ]
+}

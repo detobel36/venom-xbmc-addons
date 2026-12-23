@@ -112,6 +112,11 @@
             "active": "True",
             "url": "http://mafreebox.freebox.fr/freeboxtv/playlist.m3u"
         },
+        "generic": {
+            "label": "Generic (Jexflow)",
+            "active": "True",
+            "url": ""
+        },
         "french_stream": {
             "label": "French-stream",
             "active": "True",

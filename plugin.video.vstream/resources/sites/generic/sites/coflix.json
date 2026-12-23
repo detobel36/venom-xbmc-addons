@@ -1,0 +1,524 @@
+{
+  "id": "coflix",
+  "label": "Coflix",
+  "enabled": true,
+  "workflows": {
+    "movies": {
+      "name": "coflix_movie_search",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://coflix.red/wp-json/coflix/v1",
+        "query": "",
+        "query_text": ""
+      },
+      "steps": [
+        {
+          "id": "search",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/content?types=movies&per_page=20&search={{query}}",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$[*]",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "title": {
+              "extract": {
+                "selector": "$.titles.name",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["trim", "html_decode"]
+            },
+            "url": {
+              "extract": {
+                "selector": "$.link",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "poster": {
+              "extract": {
+                "selector": "$.images.poster",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "year": {
+              "extract": {
+                "selector": "$.releaseDate",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": [
+                {
+                  "regex": "^(\\d{4})"
+                }
+              ]
+            },
+            "tmdb_id": {
+              "extract": {
+                "selector": "$.TMDbId",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "content_id": {
+              "extract": {
+                "selector": "$._meta.id",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "slug": {
+              "extract": {
+                "selector": "$._meta.slug",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "description": {
+              "extract": {
+                "selector": "$.overview",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["html_decode", "trim"]
+            }
+          },
+          "conditions": [
+            {
+              "field": "title",
+              "operator": "contains",
+              "value": "{{query_text}}"
+            }
+          ]
+        }
+      ]
+    },
+    "series": {
+      "name": "coflix_series_search",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://coflix.red/wp-json/coflix/v1",
+        "query": "",
+        "query_text": ""
+      },
+      "steps": [
+        {
+          "id": "search",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/content?types=series&per_page=20&search={{query}}",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$[*]",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "title": {
+              "extract": {
+                "selector": "$.titles.name",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["trim", "html_decode"]
+            },
+            "url": {
+              "extract": {
+                "selector": "$.link",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "poster": {
+              "extract": {
+                "selector": "$.images.poster",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "year": {
+              "extract": {
+                "selector": "$.releaseDate",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": [
+                {
+                  "regex": "^(\\d{4})"
+                }
+              ]
+            },
+            "tmdb_id": {
+              "extract": {
+                "selector": "$.TMDbId",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "content_id": {
+              "extract": {
+                "selector": "$._meta.id",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "slug": {
+              "extract": {
+                "selector": "$._meta.slug",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "description": {
+              "extract": {
+                "selector": "$.overview",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["html_decode", "trim"]
+            }
+          },
+          "conditions": [
+            {
+              "field": "title",
+              "operator": "contains",
+              "value": "{{query_text}}"
+            }
+          ]
+        }
+      ]
+    },
+    "movie_providers": {
+      "name": "coflix_movie_providers",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://coflix.red/wp-json/coflix/v1",
+        "tmdb_id": "",
+        "content_id": ""
+      },
+      "steps": [
+        {
+          "id": "providers",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/resolve?tmdb={{tmdb_id}}&type=movies&pid={{content_id}}",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "ok": {
+              "extract": {
+                "selector": "$.ok",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "key": {
+              "extract": {
+                "selector": "$.key",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "poster": {
+              "extract": {
+                "selector": "$.poster",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "servers": {
+              "extract": {
+                "selector": "$.servers[*]",
+                "selector_type": "jsonpath"
+              },
+              "fields": {
+                "host": {
+                  "extract": {
+                    "selector": "$.host",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text"
+                },
+                "lang": {
+                  "extract": {
+                    "selector": "$.lang",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text"
+                },
+                "server_index": {
+                  "extract": {
+                    "selector": "$.i",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text"
+                }
+              }
+            }
+          },
+          "conditions": [
+            {
+              "field": "ok",
+              "operator": "equals",
+              "value": true
+            }
+          ]
+        }
+      ]
+    },
+    "series_seasons": {
+      "name": "coflix_series_seasons",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://coflix.red/wp-json/coflix/v1",
+        "series_slug": ""
+      },
+      "steps": [
+        {
+          "id": "seasons",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/content/{{series_slug}}?type=series",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$.serie.seasons[*]",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "number": {
+              "extract": {
+                "selector": "$.number",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            }
+          }
+        }
+      ]
+    },
+    "season_episodes": {
+      "name": "coflix_season_episodes",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://coflix.red/wp-json/coflix/v1",
+        "content_id": "",
+        "season_number": ""
+      },
+      "steps": [
+        {
+          "id": "episodes",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/content/{{content_id}}/episodes?per_page=300",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$[*]",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "episode_id": {
+              "extract": {
+                "selector": "$.id",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "title": {
+              "extract": {
+                "selector": "$.name",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["trim", "html_decode"]
+            },
+            "season_number": {
+              "extract": {
+                "selector": "$.season_number",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "episode_number": {
+              "extract": {
+                "selector": "$.episode_number",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "poster": {
+              "extract": {
+                "selector": "$.thumbnail_url",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "description": {
+              "extract": {
+                "selector": "$.description",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["html_decode", "trim"]
+            }
+          },
+          "conditions": [
+            {
+              "field": "season_number",
+              "operator": "equals",
+              "value": "{{season_number}}"
+            }
+          ]
+        }
+      ]
+    },
+    "episode_providers": {
+      "name": "coflix_episode_providers",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://coflix.red/wp-json/coflix/v1",
+        "tmdb_id": "",
+        "season_number": "",
+        "episode_number": "",
+        "episode_id": "",
+        "lookup_query": ""
+      },
+      "steps": [
+        {
+          "id": "providers",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/resolve?{{lookup_query}}&type=tv&season={{season_number}}&episode={{episode_number}}&tid={{episode_id}}",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "ok": {
+              "extract": {
+                "selector": "$.ok",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "key": {
+              "extract": {
+                "selector": "$.key",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "poster": {
+              "extract": {
+                "selector": "$.poster",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "servers": {
+              "extract": {
+                "selector": "$.servers[*]",
+                "selector_type": "jsonpath"
+              },
+              "fields": {
+                "host": {
+                  "extract": {
+                    "selector": "$.host",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text"
+                },
+                "lang": {
+                  "extract": {
+                    "selector": "$.lang",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text"
+                },
+                "server_index": {
+                  "extract": {
+                    "selector": "$.i",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text"
+                }
+              }
+            }
+          },
+          "conditions": [
+            {
+              "field": "ok",
+              "operator": "equals",
+              "value": true
+            }
+          ]
+        }
+      ]
+    },
+    "provider_play": {
+      "name": "coflix_provider_play",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://coflix.red/wp-json/coflix/v1",
+        "key_query": "",
+        "server_index": ""
+      },
+      "steps": [
+        {
+          "id": "play",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/play?k={{key_query}}&i={{server_index}}",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "ok": {
+              "extract": {
+                "selector": "$.ok",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "play_url": {
+              "extract": {
+                "selector": "$.play",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "url": {
+              "extract": {
+                "selector": "$.url",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
