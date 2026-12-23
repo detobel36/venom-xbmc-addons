@@ -27,6 +27,12 @@ def parse_addon_xml(data, expected_id):
     return root
 
 
+def addon_manifest_with_version(data, addon_id, version):
+    root = parse_addon_xml(data, addon_id)
+    root.set("version", version)
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
 def dependency_version(addon_xml, dependency_id):
     root = parse_addon_xml(addon_xml.read_bytes(), ADDON_ID)
     for dependency in root.findall("./requires/import"):
@@ -95,17 +101,21 @@ def _bytes_io(data):
     return BytesIO(data)
 
 
-def zip_addon(source_dir, output_zip, addon_id):
+def zip_addon(source_dir, output_zip, addon_id, manifest_data=None):
     with zipfile.ZipFile(output_zip, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(source_dir.rglob("*")):
             if not path.is_file():
                 continue
             if "__pycache__" in path.parts:
                 continue
-            archive.write(path, str(Path(addon_id) / path.relative_to(source_dir)))
+            archive_path = str(Path(addon_id) / path.relative_to(source_dir))
+            if path == source_dir / "addon.xml" and manifest_data is not None:
+                archive.writestr(archive_path, manifest_data)
+            else:
+                archive.write(path, archive_path)
 
 
-def write_repository(output_dir, release_dir):
+def write_repository(output_dir, release_dir, addon_version):
     addon_sources = {
         ADDON_ID: ROOT / ADDON_ID,
         REPOSITORY_ID: ROOT / REPOSITORY_ID,
@@ -117,12 +127,23 @@ def write_repository(output_dir, release_dir):
         if addon_id in addon_sources:
             source = addon_sources[addon_id]
             manifest = source / "addon.xml"
-            addon = parse_addon_xml(manifest.read_bytes(), addon_id)
-            shutil.copyfile(manifest, addon_dir / "addon.xml")
+            source_manifest = manifest.read_bytes()
+            addon_manifest = (
+                addon_manifest_with_version(source_manifest, addon_id, addon_version)
+                if addon_id == ADDON_ID
+                else source_manifest
+            )
+            (addon_dir / "addon.xml").write_bytes(addon_manifest)
+            addon = parse_addon_xml(addon_manifest, addon_id)
             version = addon.get("version")
             archive_name = "%s-%s.zip" % (addon_id, version)
             archive_path = addon_dir / archive_name
-            zip_addon(source, archive_path, addon_id)
+            zip_addon(
+                source,
+                archive_path,
+                addon_id,
+                manifest_data=addon_manifest if addon_id == ADDON_ID else None,
+            )
         else:
             version = dependency_version(ROOT / ADDON_ID / "addon.xml", JEXFLOW_ID)
             archive_name = "%s-%s.zip" % (addon_id, version)
@@ -196,6 +217,7 @@ def write_repository(output_dir, release_dir):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--version", required=True, help="Version assigned to vStream")
     parser.add_argument("--output", type=Path, required=True, help="Kodi repo output directory")
     parser.add_argument(
         "--release-output", type=Path, required=True, help="Directory for release ZIPs"
@@ -203,7 +225,7 @@ def main():
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     args.release_output.mkdir(parents=True, exist_ok=True)
-    write_repository(args.output, args.release_output)
+    write_repository(args.output, args.release_output, args.version)
     print("Kodi repository built at %s" % args.output)
 
 

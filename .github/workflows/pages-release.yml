@@ -3,7 +3,6 @@ name: Build and publish Kodi repository
 on:
   release:
     types: [published]
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -28,23 +27,14 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Verify release tag matches the add-on version
-        if: github.event_name == 'release'
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: |
-          addon_version="$(python -c 'import xml.etree.ElementTree as ET; print(ET.parse("plugin.video.vstream/addon.xml").getroot().get("version"))')"
-          tag_version="${RELEASE_TAG#v}"
-          test "$tag_version" = "$addon_version" || {
-            echo "Release tag $RELEASE_TAG does not match plugin.video.vstream $addon_version"
-            exit 1
-          }
-
       - name: Build Kodi repository and release ZIPs
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
+          addon_version="${RELEASE_TAG#v}"
           python tools/build_kodi_repository.py \
+            --version "$addon_version" \
             --output site/repo \
             --release-output dist
 
