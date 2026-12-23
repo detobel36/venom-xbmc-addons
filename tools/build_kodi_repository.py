@@ -120,10 +120,10 @@ def write_repository(output_dir, release_dir, addon_version):
         ADDON_ID: ROOT / ADDON_ID,
         REPOSITORY_ID: ROOT / REPOSITORY_ID,
     }
+    manifests = []
+    archive_names = []
 
     for addon_id in ADDONS_TO_PUBLISH:
-        addon_dir = output_dir / addon_id
-        addon_dir.mkdir(parents=True, exist_ok=True)
         if addon_id in addon_sources:
             source = addon_sources[addon_id]
             manifest = source / "addon.xml"
@@ -133,11 +133,10 @@ def write_repository(output_dir, release_dir, addon_version):
                 if addon_id == ADDON_ID
                 else source_manifest
             )
-            (addon_dir / "addon.xml").write_bytes(addon_manifest)
             addon = parse_addon_xml(addon_manifest, addon_id)
             version = addon.get("version")
             archive_name = "%s-%s.zip" % (addon_id, version)
-            archive_path = addon_dir / archive_name
+            archive_path = output_dir / archive_name
             zip_addon(
                 source,
                 archive_path,
@@ -147,28 +146,16 @@ def write_repository(output_dir, release_dir, addon_version):
         else:
             version = dependency_version(ROOT / ADDON_ID / "addon.xml", JEXFLOW_ID)
             archive_name = "%s-%s.zip" % (addon_id, version)
-            archive_path = addon_dir / archive_name
+            archive_path = output_dir / archive_name
             archive_bytes, manifest = fetch_jexflow_zip(version)
             archive_path.write_bytes(archive_bytes)
-            (addon_dir / "addon.xml").write_bytes(manifest)
+            addon = parse_addon_xml(manifest, addon_id)
 
         release_dir.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(archive_path, release_dir / archive_name)
+        manifests.append(addon)
+        archive_names.append(archive_name)
 
-    repository_version = parse_addon_xml(
-        (output_dir / REPOSITORY_ID / "addon.xml").read_bytes(), REPOSITORY_ID
-    ).get("version")
-    plugin_version = parse_addon_xml(
-        (output_dir / ADDON_ID / "addon.xml").read_bytes(), ADDON_ID
-    ).get("version")
-    jexflow_version = parse_addon_xml(
-        (output_dir / JEXFLOW_ID / "addon.xml").read_bytes(), JEXFLOW_ID
-    ).get("version")
-
-    manifests = [
-        ET.fromstring((output_dir / addon_id / "addon.xml").read_bytes())
-        for addon_id in ADDONS_TO_PUBLISH
-    ]
     root = ET.Element("addons")
     for addon in manifests:
         root.append(addon)
@@ -183,35 +170,15 @@ def write_repository(output_dir, release_dir, addon_version):
         hashlib.md5(addons_xml).hexdigest(), encoding="ascii"
     )
     (output_dir / ".nojekyll").touch()
+    index_entries = []
+    for archive_name in archive_names:
+        size_kb = (output_dir / archive_name).stat().st_size // 1024
+        index_entries.append(
+            '<a href="%s">%s</a><td>%dKB</td><br>'
+            % (archive_name, archive_name, size_kb)
+        )
     (output_dir / "index.html").write_text(
-        """<!doctype html>
-<html lang="fr">
-<head><meta charset="utf-8"><title>Dépôt Kodi vStream</title></head>
-<body>
-  <h1>Dépôt Kodi vStream</h1>
-  <p>Téléchargez et installez le dépôt Kodi pour obtenir vStream et ses dépendances.</p>
-  <p><a href="repository.vstream/repository.vstream-%s.zip">Télécharger le dépôt Kodi vStream</a></p>
-  <ul>
-    <li><a href="%s/%s-%s.zip">vStream %s</a></li>
-    <li><a href="%s/%s-%s.zip">script.module.jexflow %s</a></li>
-  </ul>
-  <p>Dans Kodi, installez d’abord le ZIP du dépôt avec
-     <strong>Extensions → Installer depuis un fichier zip</strong>, puis installez vStream
-     depuis ce dépôt.</p>
-</body>
-</html>
-""" % (
-            repository_version,
-            ADDON_ID,
-            ADDON_ID,
-            plugin_version,
-            plugin_version,
-            JEXFLOW_ID,
-            JEXFLOW_ID,
-            jexflow_version,
-            jexflow_version,
-        ),
-        encoding="utf-8",
+        "\n".join(index_entries) + "\n", encoding="utf-8"
     )
 
 
