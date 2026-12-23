@@ -121,9 +121,12 @@ def write_repository(output_dir, release_dir, addon_version):
         REPOSITORY_ID: ROOT / REPOSITORY_ID,
     }
     manifests = []
-    archive_names = []
+    bootstrap_archive_names = []
 
     for addon_id in ADDONS_TO_PUBLISH:
+        addon_dir = output_dir / addon_id
+        addon_dir.mkdir(parents=True, exist_ok=True)
+
         if addon_id in addon_sources:
             source = addon_sources[addon_id]
             manifest = source / "addon.xml"
@@ -134,9 +137,21 @@ def write_repository(output_dir, release_dir, addon_version):
                 else source_manifest
             )
             addon = parse_addon_xml(addon_manifest, addon_id)
+            (addon_dir / "addon.xml").write_bytes(addon_manifest)
+            for asset in addon.findall(
+                "./extension[@point='xbmc.addon.metadata']/assets/*"
+            ):
+                if not asset.text:
+                    continue
+                source_asset = source / asset.text
+                if source_asset.is_file():
+                    target_asset = addon_dir / asset.text
+                    target_asset.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source_asset, target_asset)
+
             version = addon.get("version")
             archive_name = "%s-%s.zip" % (addon_id, version)
-            archive_path = output_dir / archive_name
+            archive_path = addon_dir / archive_name
             zip_addon(
                 source,
                 archive_path,
@@ -146,15 +161,18 @@ def write_repository(output_dir, release_dir, addon_version):
         else:
             version = dependency_version(ROOT / ADDON_ID / "addon.xml", JEXFLOW_ID)
             archive_name = "%s-%s.zip" % (addon_id, version)
-            archive_path = output_dir / archive_name
+            archive_path = addon_dir / archive_name
             archive_bytes, manifest = fetch_jexflow_zip(version)
             archive_path.write_bytes(archive_bytes)
             addon = parse_addon_xml(manifest, addon_id)
+            (addon_dir / "addon.xml").write_bytes(manifest)
 
         release_dir.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(archive_path, release_dir / archive_name)
         manifests.append(addon)
-        archive_names.append(archive_name)
+        if addon_id == REPOSITORY_ID:
+            shutil.copyfile(archive_path, output_dir / archive_name)
+            bootstrap_archive_names.append(archive_name)
 
     root = ET.Element("addons")
     for addon in manifests:
@@ -171,7 +189,7 @@ def write_repository(output_dir, release_dir, addon_version):
     )
     (output_dir / ".nojekyll").touch()
     index_entries = []
-    for archive_name in archive_names:
+    for archive_name in bootstrap_archive_names:
         size_kb = (output_dir / archive_name).stat().st_size // 1024
         index_entries.append(
             '<a href="%s">%s</a><td>%dKB</td><br>'
