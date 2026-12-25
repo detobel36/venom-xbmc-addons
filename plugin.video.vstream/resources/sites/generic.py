@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Jexflow-backed generic search provider.
 
-from resources.lib.comaddon import VSlog
+from resources.lib.comaddon import VSlog, window
 from resources.lib.generic_search import encode_query, run_site_workflow, search
 from resources.lib.gui.gui import cGui
 from resources.lib.gui.hoster import cHosterGui
@@ -52,6 +52,12 @@ def showSeries(sSearch=''):
 def _show_search(search_text, media_type):
     gui = cGui()
 
+    def end_directory_if_needed():
+        # During global search, cSearch owns the Kodi directory handle and
+        # closes it after all providers have finished.
+        if window(10101).getProperty('search') != 'true':
+            gui.setEndOfDirectory()
+
     def log_source_error(source, error):
         VSlog('Generic / %s: search failed (%s)' % (source.get('id', 'unknown'), error))
 
@@ -62,7 +68,7 @@ def _show_search(search_text, media_type):
         )
     except Exception as error:
         VSlog('Generic: unable to load search configurations (%s)' % error)
-        gui.setEndOfDirectory()
+        end_directory_if_needed()
         return
 
     for result in results:
@@ -110,13 +116,14 @@ def _show_search(search_text, media_type):
                 SITE_IDENTIFIER, 'showDetails', display_title, poster, poster,
                 description, output,
             )
-    gui.setEndOfDirectory()
+    end_directory_if_needed()
 
 
 def _read_context():
     params = cInputParameterHandler()
     names = (
-        'genericSiteId', 'genericTitle', 'genericSource', 'genericMediaType',
+        'siteUrl', 'genericSiteId', 'genericTitle', 'genericSource',
+        'genericMediaType',
         'genericDescription', 'genericPoster', 'genericYear', 'genericSlug',
         'genericContentId', 'genericTmdbId', 'genericSeasonNumber',
         'genericEpisodeId', 'genericEpisodeNumber', 'genericEpisodeTitle',

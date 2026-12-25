@@ -82,13 +82,19 @@ Le fichier `tests/search_cases.json` contient des titres de référence courants
 - Films : Inception, Matrix, The Dark Knight.
 - Séries : Breaking Bad, Game of Thrones, Stranger Things.
 
-Pour tester les recherches en direct sur chaque configuration activée :
+Pour tester en direct chaque configuration activée, avec des appels réseau réels :
 
 ```bash
 python tools/check_generic_sites.py
 ```
 
-Cette dernière commande nécessite une connexion réseau. Elle rapporte, par source et type de média, combien de titres attendus ont été retrouvés. Si une source ne renvoie aucun titre de référence, elle est signalée comme probablement en panne. C'est un smoke test, pas une preuve absolue : le catalogue ou les règles de recherche d'un site peuvent différer.
+Cette commande nécessite une connexion réseau. Elle vérifie les titres de référence, puis suit un film et un épisode jusqu'au workflow `provider_play`. Elle réussit uniquement si le site renvoie une URL vidéo HTTP(S) pour chacun. `--debug` affiche aussi les résultats intermédiaires, les hosts et les URL trouvées :
+
+```bash
+python tools/check_generic_sites.py --debug
+```
+
+Le parcours utilise le premier épisode de la première saison trouvée. Une URL HTTP(S) reçue ne garantit pas que le lecteur pourra diffuser la vidéo, et les sites peuvent limiter la résolution des fournisseurs.
 
 ## Étapes envisagées
 
