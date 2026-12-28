@@ -1,0 +1,632 @@
+{
+  "id": "purstream",
+  "label": "Purstream",
+  "enabled": true,
+  "workflows": {
+    "movies": {
+      "name": "purstream_movie_search",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://api.purstream.bot/api/v1",
+        "query": "",
+        "query_text": ""
+      },
+      "steps": [
+        {
+          "id": "search",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/search-bar/search/{{query}}?types=movie",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$.data.items.movies.items[*]",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "title": {
+              "extract": {
+                "selector": "$.title",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["trim", "html_decode"]
+            },
+            "url": {
+              "extract": {
+                "selector": "$.id",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "poster": {
+              "extract": {
+                "selector": "$.large_poster_path",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "year": {
+              "extract": {
+                "selector": "$.release_date",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "^(\\d{4})",
+                    "group": 1
+                  }
+                }
+              ]
+            },
+            "content_id": {
+              "extract": {
+                "selector": "$.id",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "slug": {
+              "extract": {
+                "selector": "$.id",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            }
+          },
+          "conditions": [
+            {
+              "field": "title",
+              "operator": "contains",
+              "value": "{{query_text}}"
+            }
+          ]
+        },
+        {
+          "id": "details",
+          "for_each": {
+            "from": "search"
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/media/{{content_id}}/sheet",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$.data.items",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "tmdb_id": {
+              "extract": {
+                "selector": "$.tmdbId",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "description": {
+              "extract": {
+                "selector": "$.overview",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["html_decode", "trim"]
+            },
+            "poster": {
+              "extract": {
+                "selector": "$.posters.large",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            }
+          }
+        }
+      ]
+    },
+    "series": {
+      "name": "purstream_series_search",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://api.purstream.bot/api/v1",
+        "query": "",
+        "query_text": ""
+      },
+      "steps": [
+        {
+          "id": "search",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/search-bar/search/{{query}}?types=tv",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$.data.items.movies.items[*]",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "title": {
+              "extract": {
+                "selector": "$.title",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["trim", "html_decode"]
+            },
+            "url": {
+              "extract": {
+                "selector": "$.id",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "poster": {
+              "extract": {
+                "selector": "$.large_poster_path",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "year": {
+              "extract": {
+                "selector": "$.release_date",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "^(\\d{4})",
+                    "group": 1
+                  }
+                }
+              ]
+            },
+            "content_id": {
+              "extract": {
+                "selector": "$.id",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "slug": {
+              "extract": {
+                "selector": "$.id",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            }
+          },
+          "conditions": [
+            {
+              "field": "title",
+              "operator": "contains",
+              "value": "{{query_text}}"
+            }
+          ]
+        },
+        {
+          "id": "details",
+          "for_each": {
+            "from": "search"
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/media/{{content_id}}/sheet",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$.data.items",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "tmdb_id": {
+              "extract": {
+                "selector": "$.tmdbId",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "description": {
+              "extract": {
+                "selector": "$.overview",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["html_decode", "trim"]
+            },
+            "poster": {
+              "extract": {
+                "selector": "$.posters.large",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            }
+          }
+        }
+      ]
+    },
+    "movie_providers": {
+      "name": "purstream_movie_providers",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://api.purstream.bot/api/v1",
+        "content_id": ""
+      },
+      "steps": [
+        {
+          "id": "providers",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/media/{{content_id}}/sheet",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$.data.items",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "key": {
+              "extract": {
+                "selector": "$.id",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "poster": {
+              "extract": {
+                "selector": "$.posters.large",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "servers": {
+              "extract": {
+                "selector": "$.urls[*]",
+                "selector_type": "jsonpath"
+              },
+              "fields": {
+                "url": {
+                  "extract": {
+                    "selector": "$.url",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text",
+                  "transform": ["trim"]
+                },
+                "host": {
+                  "extract": {
+                    "selector": "$.name",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text",
+                  "transform": [
+                    {
+                      "replace": {
+                        "from": "pulse | ",
+                        "to": ""
+                      }
+                    },
+                    "trim"
+                  ]
+                },
+                "lang": {
+                  "extract": {
+                    "selector": "$.name",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text",
+                  "transform": [
+                    {
+                      "regex": {
+                        "pattern": "\\|\\s*([^|]+?)\\s*$",
+                        "group": 1
+                      }
+                    },
+                    "trim"
+                  ]
+                },
+                "quality": {
+                  "extract": {
+                    "selector": "$.name",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text",
+                  "transform": [
+                    {
+                      "regex": {
+                        "pattern": "\\|\\s*([^|]+?)\\s*\\|",
+                        "group": 1
+                      }
+                    },
+                    "trim"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "series_seasons": {
+      "name": "purstream_series_seasons",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://api.purstream.bot/api/v1",
+        "series_slug": ""
+      },
+      "steps": [
+        {
+          "id": "series_info",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/media/{{series_slug}}/sheet",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$.data.items",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "season_id": {
+              "extract": {
+                "selector": "$.id",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            }
+          }
+        },
+        {
+          "id": "seasons",
+          "for_each": {
+            "from": "series_info"
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/media/{{series_slug}}/seasons",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$.data.items[*]",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "number": {
+              "extract": {
+                "selector": "$.season",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "title": {
+              "extract": {
+                "selector": "$.name",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["trim", "html_decode"]
+            }
+          }
+        }
+      ]
+    },
+    "season_episodes": {
+      "name": "purstream_season_episodes",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://api.purstream.bot/api/v1",
+        "content_id": "",
+        "season_number": ""
+      },
+      "steps": [
+        {
+          "id": "episodes",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/media/{{content_id}}/season/{{season_number}}",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$.data.items.episodes[*]",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "episode_id": {
+              "extract": {
+                "selector": "$.episode",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "title": {
+              "extract": {
+                "selector": "$.name",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["trim", "html_decode"]
+            },
+            "season_number": {
+              "extract": {
+                "selector": "$.formattedName",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "S(\\d+):",
+                    "group": 1
+                  }
+                }
+              ]
+            },
+            "episode_number": {
+              "extract": {
+                "selector": "$.episode",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "poster": {
+              "extract": {
+                "selector": "$.poster",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "description": {
+              "extract": {
+                "selector": "$.overview",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["html_decode", "trim"]
+            }
+          }
+        }
+      ]
+    },
+    "episode_providers": {
+      "name": "purstream_episode_providers",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://api.purstream.bot/api/v1",
+        "season_id": "",
+        "season_number": "",
+        "episode_number": ""
+      },
+      "steps": [
+        {
+          "id": "providers",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/stream/{{season_id}}/episode?season={{season_number}}&episode={{episode_number}}",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$.data.items",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "servers": {
+              "extract": {
+                "selector": "$.sources[*]",
+                "selector_type": "jsonpath"
+              },
+              "fields": {
+                "url": {
+                  "extract": {
+                    "selector": "$.stream_url",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text",
+                  "transform": ["trim"]
+                },
+                "host": {
+                  "extract": {
+                    "selector": "$.source_name",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text",
+                  "transform": [
+                    {
+                      "replace": {
+                        "from": "pulse | ",
+                        "to": ""
+                      }
+                    },
+                    "trim"
+                  ]
+                },
+                "lang": {
+                  "extract": {
+                    "selector": "$.source_name",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text",
+                  "transform": [
+                    {
+                      "regex": {
+                        "pattern": "\\|\\s*([^|]+?)\\s*$",
+                        "group": 1
+                      }
+                    },
+                    "trim"
+                  ]
+                },
+                "quality": {
+                  "extract": {
+                    "selector": "$.source_name",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text",
+                  "transform": [
+                    {
+                      "regex": {
+                        "pattern": "\\|\\s*([^|]+?)\\s*\\|",
+                        "group": 1
+                      }
+                    },
+                    "trim"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "provider_play": {
+      "name": "purstream_provider_play",
+      "version": "1.0",
+      "variables": {
+        "api_base": "https://api.purstream.bot/api/v1",
+        "key_query": "",
+        "server_index": ""
+      },
+      "steps": [
+        {
+          "id": "play",
+          "request": {
+            "method": "GET",
+            "url": "{{api_base}}/stream/{{key_query}}",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$.data.items.sources[0]",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "play_url": {
+              "extract": {
+                "selector": "$.stream_url",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "url": {
+              "extract": {
+                "selector": "$.stream_url",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

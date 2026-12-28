@@ -1,0 +1,113 @@
+name: Rebase jexflow on upstream
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: rebase-upstream-jexflow
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPOSITORY: Kodi-vStream/venom-xbmc-addons
+  TARGET_BRANCH: jexflow
+  SYNC_BRANCH: sync/upstream-default
+
+jobs:
+  rebase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out jexflow
+        uses: actions/checkout@v4
+        with:
+          ref: jexflow
+          fetch-depth: 0
+
+      - name: Fetch the upstream default branch
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="$(gh api "repos/${UPSTREAM_REPOSITORY}" --jq .default_branch)"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+          git remote add upstream "https://github.com/${UPSTREAM_REPOSITORY}.git"
+          git fetch --no-tags upstream "$branch"
+
+      - name: Rebase jexflow and push when conflict-free
+        id: rebase
+        env:
+          UPSTREAM_BRANCH: ${{ steps.upstream.outputs.branch }}
+        run: |
+          original_sha="$(git rev-parse "refs/remotes/origin/${TARGET_BRANCH}")"
+          git checkout -B "$TARGET_BRANCH" "$original_sha"
+
+          if git rebase "refs/remotes/upstream/${UPSTREAM_BRANCH}"; then
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+            if [ "$(git rev-parse HEAD)" != "$original_sha" ]; then
+              git push \
+                --force-with-lease="refs/heads/${TARGET_BRANCH}:${original_sha}" \
+                origin "HEAD:refs/heads/${TARGET_BRANCH}"
+            fi
+          else
+            git rebase --abort
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or refresh the upstream-sync pull request
+        if: steps.rebase.outputs.conflict == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_BRANCH: ${{ steps.upstream.outputs.branch }}
+        run: |
+          git checkout -B "$SYNC_BRANCH" \
+            "refs/remotes/upstream/${UPSTREAM_BRANCH}"
+          git push --force origin "HEAD:refs/heads/${SYNC_BRANCH}"
+
+          title="[sync] Rebase jexflow on upstream/${UPSTREAM_BRANCH}"
+          body="The daily rebase of \`${TARGET_BRANCH}\` onto \`${UPSTREAM_REPOSITORY}/${UPSTREAM_BRANCH}\` found conflicts. This PR is refreshed automatically each day; resolve the conflicts here, then merge it into \`${TARGET_BRANCH}\`."
+          pr_number="$(gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --state open \
+            --head "${GITHUB_REPOSITORY_OWNER}:${SYNC_BRANCH}" \
+            --base "$TARGET_BRANCH" \
+            --json number \
+            --jq '.[0].number // empty')"
+
+          if [ -n "$pr_number" ]; then
+            gh pr edit "$pr_number" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$title" \
+              --body "$body"
+          else
+            gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
+              --base "$TARGET_BRANCH" \
+              --head "${GITHUB_REPOSITORY_OWNER}:${SYNC_BRANCH}" \
+              --title "$title" \
+              --body "$body"
+          fi
+
+      - name: Close the sync pull request after a successful rebase
+        if: steps.rebase.outputs.conflict == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr_number="$(gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --state open \
+            --head "${GITHUB_REPOSITORY_OWNER}:${SYNC_BRANCH}" \
+            --base "$TARGET_BRANCH" \
+            --json number \
+            --jq '.[0].number // empty')"
+
+          if [ -n "$pr_number" ]; then
+            gh pr close "$pr_number" \
+              --repo "$GITHUB_REPOSITORY" \
+              --comment "The daily rebase completed without conflicts; jexflow has been updated."
+          fi

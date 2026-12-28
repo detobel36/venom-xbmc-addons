@@ -2,7 +2,12 @@
 # Jexflow-backed generic search provider.
 
 from resources.lib.comaddon import VSlog, window
-from resources.lib.generic_search import encode_query, run_site_workflow, search
+from resources.lib.generic_search import (
+    encode_query,
+    load_site_configs,
+    run_site_workflow,
+    search,
+)
 from resources.lib.gui.gui import cGui
 from resources.lib.gui.hoster import cHosterGui
 from resources.lib.handler.inputParameterHandler import cInputParameterHandler
@@ -126,9 +131,10 @@ def _read_context():
         'genericMediaType',
         'genericDescription', 'genericPoster', 'genericYear', 'genericSlug',
         'genericContentId', 'genericTmdbId', 'genericSeasonNumber',
-        'genericEpisodeId', 'genericEpisodeNumber', 'genericEpisodeTitle',
-        'genericKey',
+        'genericSeasonId', 'genericSeasonUrl', 'genericEpisodeId',
+        'genericEpisodeNumber', 'genericEpisodeTitle', 'genericKey',
         'genericServerIndex',
+        'genericDirectUrl',
     )
     return dict((name, params.getValue(name)) for name in names)
 
@@ -162,6 +168,10 @@ def _new_output(context):
     output.addParameter('sYear', context.get('genericYear'))
     output.addParameter('sSeason', context.get('genericSeasonNumber'))
     output.addParameter('sEpisode', context.get('genericEpisodeNumber'))
+    output.addParameter(
+        'sCat',
+        '8' if context.get('genericMediaType') == 'series' else '5',
+    )
     return output
 
 
@@ -212,10 +222,12 @@ def showSeriesSeasons(context=None):
         season_number = season.get('number')
         output_context = dict(context)
         output_context['genericSeasonNumber'] = season_number
+        output_context['genericSeasonId'] = season.get('season_id')
+        output_context['genericSeasonUrl'] = season.get('url')
         output = _new_output(output_context)
         output.addParameter(
             'siteUrl',
-            'content/%s/episodes?per_page=300' % context.get('genericContentId'),
+            season.get('url') or context.get('siteUrl'),
         )
         title = context.get('genericTitle') or ''
         label = '%s - Saison %s' % (title, season_number)
@@ -235,6 +247,8 @@ def showEpisodes():
         {
             'content_id': context.get('genericContentId'),
             'season_number': context.get('genericSeasonNumber'),
+            'season_id': context.get('genericSeasonId'),
+            'season_url': context.get('genericSeasonUrl'),
         },
     )
 
@@ -245,14 +259,17 @@ def showEpisodes():
 
     gui = cGui()
     results.sort(key=lambda episode: _sort_number(episode.get('episode_number')))
-    for episode in results:
+    for episode_index, episode in enumerate(results, start=1):
+        episode_number = episode.get('episode_number')
+        if episode_number in (None, ''):
+            episode_number = episode_index
         output_context = dict(context)
         output_context['genericEpisodeId'] = episode.get('episode_id')
-        output_context['genericEpisodeNumber'] = episode.get('episode_number')
+        output_context['genericEpisodeNumber'] = episode_number
         title = episode.get('title') or '%s S%02dE%02d' % (
             context.get('genericTitle') or '',
             _sort_number(context.get('genericSeasonNumber')),
-            _sort_number(episode.get('episode_number')),
+            _sort_number(episode_number),
         )
         output_context['genericEpisodeTitle'] = title
         thumbnail = episode.get('poster') or context.get('genericPoster', '')
@@ -275,6 +292,8 @@ def showEpisodeProviders():
         {
             'tmdb_id': context.get('genericTmdbId'),
             'season_number': context.get('genericSeasonNumber'),
+            'season_id': context.get('genericSeasonId'),
+            'season_url': context.get('genericSeasonUrl'),
             'episode_number': context.get('genericEpisodeNumber'),
             'episode_id': context.get('genericEpisodeId'),
             'lookup_query': (
@@ -284,6 +303,14 @@ def showEpisodeProviders():
             ),
         },
     )
+    workflow_options = _get_workflow_options(context.get('genericSiteId'))
+    if workflow_options.get('episode_providers') == 'indexed_by_episode_number':
+        episode_index = _sort_number(context.get('genericEpisodeNumber')) - 1
+        results = (
+            [results[episode_index]]
+            if 0 <= episode_index < len(results)
+            else []
+        )
     _display_providers(results, context)
 
 
@@ -303,30 +330,72 @@ def _display_providers(results, context):
         context.get('genericEpisodeTitle') or context.get('genericTitle') or ''
     )
     poster = resolution.get('poster') or context.get('genericPoster', '')
-    description = context.get('genericDescription', '')
     hoster_gui = cHosterGui()
     displayed = 0
+    displayed_direct_hosts = set()
+    workflow_options = _get_workflow_options(
+        context.get('genericSiteId')
+    )
+    unsupported_hosts = workflow_options.get('unsupported_hosts', [])
 
     for server in servers:
         host = server.get('host')
-        if not host:
+        direct_url = server.get('play_url')
+        # A provider entry without a URL needs one additional API/workflow
+        # request to obtain the player URL. Do this before creating the
+        # playable vStream item, rather than trying to resolve it in a second
+        # Generic directory invocation.
+        if not direct_url and not server.get('url'):
+            play_results = _run_site_workflow(
+                context,
+                'provider_play',
+                {
+                    'key_query': encode_query(
+                        resolution.get('key') or context.get('genericKey') or ''
+                    ),
+                    'server_index': server.get('server_index'),
+                },
+            )
+            if play_results:
+                provider = play_results[0]
+                if not host:
+                    host = provider.get('host')
+                direct_url = (
+                    provider.get('play_url')
+                    or provider.get('url')
+                    or direct_url
+                )
+        if not direct_url:
+            direct_url = server.get('url')
+        if not direct_url:
             continue
-        if not hoster_gui.checkHoster(host):
+        if direct_url and not direct_url.startswith(('http://', 'https://')):
             continue
+        server_identity = (host or direct_url or '').lower()
+        if any(
+            unsupported.lower() in server_identity
+            for unsupported in unsupported_hosts
+        ):
+            continue
+        hoster = hoster_gui.checkHoster(host) if host else None
+        if not hoster and direct_url:
+            hoster = hoster_gui.checkHoster(direct_url)
+        if not hoster:
+            continue
+        if direct_url:
+            host = host or hoster.getDisplayName()
+            normalized_host = str(host).lower()
+            if normalized_host in displayed_direct_hosts:
+                continue
+            displayed_direct_hosts.add(normalized_host)
         language = server.get('lang')
         label = '%s - %s' % (title, host)
         if language:
             label = '%s [%s] - %s' % (title, language, host)
 
-        output_context = dict(context)
-        output_context['genericKey'] = resolution.get('key')
-        output_context['genericServerIndex'] = server.get('server_index')
-        output_context['genericPoster'] = poster
-        output = _new_output(output_context)
-        gui.addMisc(
-            SITE_IDENTIFIER, 'showProvider', label, poster, poster,
-            description, output,
-        )
+        hoster.setDisplayName(label)
+        hoster.setFileName(title)
+        hoster_gui.showHoster(gui, hoster, direct_url, poster)
         displayed += 1
     if not displayed:
         return _show_message(
@@ -337,34 +406,48 @@ def _display_providers(results, context):
 
 def showProvider():
     context = _read_context()
-    results = _run_site_workflow(
-        context,
-        'provider_play',
-        {
-            'key_query': encode_query(context.get('genericKey') or ''),
-            'server_index': context.get('genericServerIndex'),
-        },
-    )
-    if not results:
-        return _show_message('[COLOR olive]Impossible de récupérer ce fournisseur.[/COLOR]')
-
-    provider = results[0]
-    url = provider.get('play_url') or provider.get('url')
+    url = context.get('genericDirectUrl')
+    if not url:
+        results = _run_site_workflow(
+            context,
+            'provider_play',
+            {
+                'key_query': encode_query(context.get('genericKey') or ''),
+                'server_index': context.get('genericServerIndex'),
+            },
+        )
+        if not results:
+            return _show_message(
+                '[COLOR olive]Impossible de récupérer ce fournisseur.[/COLOR]'
+            )
+        provider = results[0]
+        url = provider.get('play_url') or provider.get('url')
     if not url:
         return _show_message('[COLOR olive]Aucun lien disponible pour ce fournisseur.[/COLOR]')
-
-    hoster = cHosterGui().checkHoster(url)
-    if not hoster:
-        return _show_message('[COLOR olive]Ce lecteur n’est pas pris en charge.[/COLOR]')
 
     title = (
         context.get('genericEpisodeTitle') or context.get('genericTitle') or ''
     )
-    hoster.setDisplayName(title)
-    hoster.setFileName(title)
-    gui = cGui()
-    cHosterGui().showHoster(gui, hoster, url, context.get('genericPoster', ''))
-    gui.setEndOfDirectory()
+    media_type = context.get('genericMediaType')
+    return cHosterGui().playUrlNow(
+        url,
+        title,
+        context.get('genericPoster', ''),
+        context.get('siteUrl', ''),
+        context.get('genericTmdbId', ''),
+        context.get('genericYear', ''),
+        context.get('genericSeasonNumber', ''),
+        context.get('genericEpisodeNumber', ''),
+        context.get('genericDescription', ''),
+        '8' if media_type == 'series' else '5',
+    )
+
+
+def _get_workflow_options(site_id):
+    for site in load_site_configs():
+        if site.get('id') == site_id:
+            return site.get('workflow_options', {})
+    return {}
 
 
 def _sort_number(value):

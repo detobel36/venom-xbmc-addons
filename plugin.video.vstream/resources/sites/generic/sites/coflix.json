@@ -392,18 +392,17 @@
       "version": "1.0",
       "variables": {
         "api_base": "https://coflix.red/wp-json/coflix/v1",
-        "tmdb_id": "",
         "season_number": "",
         "episode_number": "",
         "episode_id": "",
-        "lookup_query": ""
+        "title": ""
       },
       "steps": [
         {
           "id": "providers",
           "request": {
             "method": "GET",
-            "url": "{{api_base}}/resolve?{{lookup_query}}&type=tv&season={{season_number}}&episode={{episode_number}}&tid={{episode_id}}",
+            "url": "{{api_base}}/resolve?title={{title}}&type=tv&season={{season_number}}&episode={{episode_number}}&tid={{episode_id}}",
             "response_type": "json",
             "timeout": 20
           },
@@ -517,6 +516,9 @@
               "type": "text"
             }
           }
+        },
+        {
+          "include": "_lecteurvideo.json"
         }
       ]
     }

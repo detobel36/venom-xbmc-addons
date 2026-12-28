@@ -19,6 +19,11 @@
       ]
     },
     {
+      "media": "movies",
+      "query": "Le Chat Chapeauté",
+      "expected_titles": ["Le Chat Chapeauté"]
+    },
+    {
       "media": "series",
       "query": "Breaking Bad",
       "expected_titles": ["Breaking Bad"]

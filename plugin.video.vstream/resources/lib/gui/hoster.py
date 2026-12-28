@@ -549,6 +549,79 @@ class cHosterGui:
 
         oGui.setEndOfDirectory()
 
+    def playUrlNow(
+        self,
+        sMediaUrl,
+        sTitle,
+        sThumbnail='',
+        sSiteUrl='',
+        sTmdbId='',
+        sYear='',
+        sSeason='',
+        sEpisode='',
+        sDescription='',
+        sCat='5',
+        bUseInputstream=True,
+    ):
+        """Resolve and start a hoster URL without adding an intermediate item."""
+        oDialog = dialog()
+        try:
+            oHoster = self.checkHoster(sMediaUrl)
+            if not oHoster:
+                oDialog.VSerror(self.ADDON.VSlang(30020))
+                return
+
+            oHoster.setFileName(sTitle)
+            oHoster.setDisplayName(sTitle)
+            oDialog.VSinfo(oHoster.getDisplayName(), self.ADDON.VSlang(30142))
+            oHoster.setUrl(sMediaUrl)
+            aLink = oHoster.getMediaLink()
+
+            if aLink and not aLink[0] and len(aLink) > 1 and aLink[1]:
+                oHoster = self.checkHoster(aLink[1], debrid=False)
+                if oHoster:
+                    oHoster.setFileName(sTitle)
+                    oHoster.setDisplayName(sTitle)
+                    oDialog.VSinfo(
+                        oHoster.getDisplayName(), self.ADDON.VSlang(30142)
+                    )
+                    oHoster.setUrl(aLink[1])
+                    aLink = oHoster.getMediaLink()
+
+            if not aLink or not aLink[0]:
+                oDialog.VSerror(self.ADDON.VSlang(30020))
+                return
+
+            oGuiElement = cGuiElement()
+            oGuiElement.setSiteName(self.SITE_NAME)
+            oGuiElement.setSiteUrl(sSiteUrl)
+            oGuiElement.setMediaUrl(aLink[1])
+            oGuiElement.setFileName(sTitle)
+            oGuiElement.setCat(sCat)
+            oGuiElement.setTitle(sTitle)
+            oGuiElement.setTmdbId(sTmdbId)
+            oGuiElement.setYear(sYear)
+            oGuiElement.setSeason(sSeason)
+            oGuiElement.setEpisode(sEpisode)
+            oGuiElement.setDescription(sDescription)
+            if sThumbnail:
+                oGuiElement.setThumbnail(sThumbnail)
+                oGuiElement.setPoster(sThumbnail)
+            oGuiElement.getInfoLabel()
+
+            from resources.lib.player import cPlayer
+            oPlayer = cPlayer()
+            # cPlayer normally reads this flag from the plugin URL parameters.
+            # Direct playback bypasses showHoster(), so propagate its default.
+            oPlayer.bUseInputstream = bUseInputstream
+            if len(aLink) > 2:
+                oPlayer.AddSubtitles(aLink[2])
+            return oPlayer.run(oGuiElement, aLink[1])
+        except Exception:
+            oDialog.VSerror(self.ADDON.VSlang(30020))
+            import traceback
+            traceback.print_exc()
+
     def addToPlaylist(self):
         oGui = cGui()
         oInputParameterHandler = cInputParameterHandler()

@@ -205,7 +205,7 @@
             "label": "Purstream",
             "active": "True",
             "site_info": "https://purstream.wiki/",
-            "url_api": "https://api.purstream.now/api/v1/",
+            "url_api": "https://api.purstream.bot/api/v1/",
             "url": "https://purstream.now/"
         },
         "radio": {

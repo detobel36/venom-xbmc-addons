@@ -1,0 +1,531 @@
+{
+  "id": "french_stream_clone",
+  "label": "French Stream (Clone)",
+  "enabled": true,
+  "workflow_options": {
+    "episode_providers": "indexed_by_episode_number",
+    "unsupported_hosts": ["fsvid.lol"]
+  },
+  "workflows": {
+    "movies": {
+      "name": "french_stream_clone_movie_search",
+      "version": "1.0",
+      "variables": {
+        "base_url": "https://french-stream.net/",
+        "query": "",
+        "query_text": ""
+      },
+      "steps": [
+        {
+          "id": "search",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}engine/ajax/search.php",
+            "headers": {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "Referer": "{{base_url}}"
+            },
+            "params_location": "form",
+            "params": {
+              "query": "{{query_text}}"
+            },
+            "response_type": "html",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "//div[@class='search-item']",
+            "selector_type": "xpath"
+          },
+          "fields": {
+            "raw_title": {
+              "extract": {
+                "selector": ".//div[@class='search-title']",
+                "selector_type": "xpath"
+              },
+              "type": "text",
+              "transform": ["trim", "html_decode"]
+            },
+            "title": {
+              "extract": {
+                "selector": ".//div[@class='search-title']",
+                "selector_type": "xpath"
+              },
+              "type": "text",
+              "transform": [
+                "trim",
+                "html_decode",
+                {
+                  "regex": {
+                    "pattern": "^(.+?)\\s*\\(\\d{4}\\)$",
+                    "group": 1
+                  }
+                }
+              ]
+            },
+            "url": {
+              "extract": {
+                "selector": ".",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "onclick",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "location\\.href=['\"]([^'\"]+)['\"]",
+                    "group": 1
+                  }
+                },
+                {
+                  "urljoin": "https://french-stream.net/"
+                }
+              ]
+            },
+            "poster": {
+              "extract": {
+                "selector": ".//div[@class='search-poster']//img",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "src"
+            },
+            "year": {
+              "extract": {
+                "selector": ".//div[@class='search-title']",
+                "selector_type": "xpath"
+              },
+              "type": "text",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "\\((\\d{4})\\)",
+                    "group": 1
+                  }
+                }
+              ]
+            },
+            "content_id": {
+              "extract": {
+                "selector": ".",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "onclick",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "location\\.href=['\"][^'\"]*/(\\d+)-",
+                    "group": 1
+                  }
+                }
+              ]
+            }
+          },
+          "conditions": [
+            {
+              "field": "raw_title",
+              "operator": "not_contains",
+              "value": "Saison"
+            },
+            {
+              "field": "title",
+              "operator": "contains",
+              "value": "{{query_text}}"
+            }
+          ]
+        }
+      ]
+    },
+    "movie_providers": {
+      "name": "french_stream_clone_movie_providers",
+      "version": "1.0",
+      "variables": {
+        "base_url": "https://french-stream.net/",
+        "content_id": ""
+      },
+      "steps": [
+        {
+          "id": "providers",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}engine/ajax/film_api.php?id={{content_id}}",
+            "headers": {
+              "Referer": "{{base_url}}"
+            },
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "servers": {
+              "extract": {
+                "selector": "$.players.*.*",
+                "selector_type": "jsonpath"
+              },
+              "fields": {
+                "url": {
+                  "extract": {
+                    "selector": "$",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text",
+                  "transform": ["trim"]
+                },
+                "host": {
+                  "extract": {
+                    "selector": "$",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text",
+                  "transform": [
+                    {
+                      "parse_url": "netloc"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "series": {
+      "name": "french_stream_clone_series_search",
+      "version": "1.0",
+      "variables": {
+        "base_url": "https://french-stream.net/",
+        "query": "",
+        "query_text": ""
+      },
+      "steps": [
+        {
+          "id": "search",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}engine/ajax/search.php",
+            "headers": {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "Referer": "{{base_url}}"
+            },
+            "params_location": "form",
+            "params": {
+              "query": "{{query_text}}"
+            },
+            "response_type": "html",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "//div[contains(@class, 'search-series')]",
+            "selector_type": "xpath"
+          },
+          "fields": {
+            "raw_title": {
+              "extract": {
+                "selector": ".//div[@class='search-title']",
+                "selector_type": "xpath"
+              },
+              "type": "text",
+              "transform": ["trim", "html_decode"]
+            },
+            "title": {
+              "extract": {
+                "selector": ".//div[@class='search-title']",
+                "selector_type": "xpath"
+              },
+              "type": "text",
+              "transform": [
+                "trim",
+                "html_decode",
+                {
+                  "regex": {
+                    "pattern": "^(.+?)\\s*-\\s*série$",
+                    "group": 1
+                  }
+                }
+              ]
+            },
+            "url": {
+              "extract": {
+                "selector": ".",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "data-seasons",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "\"l\":\"([^\"}]+)",
+                    "group": 1
+                  }
+                },
+                {
+                  "replace": {
+                    "from": "\\",
+                    "to": ""
+                  }
+                },
+                {
+                  "urljoin": "https://french-stream.net/"
+                }
+              ]
+            },
+            "poster": {
+              "extract": {
+                "selector": ".//div[@class='search-poster']//img",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "src"
+            },
+            "slug": {
+              "extract": {
+                "selector": ".",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "data-seasons",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "\"l\":\"([^\"}]+)",
+                    "group": 1
+                  }
+                },
+                {
+                  "replace": {
+                    "from": "\\",
+                    "to": ""
+                  }
+                },
+                {
+                  "urljoin": "https://french-stream.net/"
+                }
+              ]
+            },
+            "content_id": {
+              "extract": {
+                "selector": ".",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "data-seasons",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "\"l\":\"([^\"}]+)",
+                    "group": 1
+                  }
+                },
+                {
+                  "replace": {
+                    "from": "\\",
+                    "to": ""
+                  }
+                },
+                {
+                  "urljoin": "https://french-stream.net/"
+                }
+              ]
+            }
+          },
+          "conditions": [
+            {
+              "field": "raw_title",
+              "operator": "contains",
+              "value": "série"
+            },
+            {
+              "field": "title",
+              "operator": "contains",
+              "value": "{{query_text}}"
+            }
+          ]
+        }
+      ]
+    },
+    "series_seasons": {
+      "name": "french_stream_clone_series_seasons",
+      "version": "1.0",
+      "variables": {
+        "base_url": "https://french-stream.net/",
+        "series_slug": ""
+      },
+      "steps": [
+        {
+          "id": "series_page",
+          "request": {
+            "method": "GET",
+            "url": "{{series_slug}}",
+            "headers": {
+              "Referer": "{{base_url}}"
+            },
+            "response_type": "html",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "//span[contains(@class, 'sd-tagz')]/a",
+            "selector_type": "xpath"
+          },
+          "fields": {
+            "serie_tag": {
+              "extract": {
+                "selector": ".",
+                "selector_type": "xpath"
+              },
+              "type": "text",
+              "transform": ["trim"]
+            }
+          }
+        },
+        {
+          "id": "seasons",
+          "for_each": {
+            "from": "series_page"
+          },
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}engine/ajax/get_seasons.php",
+            "headers": {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "Referer": "{{series_slug}}"
+            },
+            "params_location": "form",
+            "params": {
+              "serie_tag": "{{serie_tag}}"
+            },
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$[*]",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "season_id": {
+              "extract": {
+                "selector": "$.id",
+                "selector_type": "jsonpath"
+              },
+              "type": "text"
+            },
+            "title": {
+              "extract": {
+                "selector": "$.title",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": ["trim", "html_decode"]
+            },
+            "number": {
+              "extract": {
+                "selector": "$.title",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "Saison\\s*(\\d+)",
+                    "group": 1
+                  }
+                }
+              ]
+            },
+            "url": {
+              "extract": {
+                "selector": "$.full_url",
+                "selector_type": "jsonpath"
+              },
+              "type": "text",
+              "transform": [
+                {
+                  "urljoin": "https://french-stream.net/"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "season_episodes": {
+      "name": "french_stream_clone_season_episodes",
+      "version": "1.0",
+      "variables": {
+        "base_url": "https://french-stream.net/",
+        "season_id": "",
+        "season_number": ""
+      },
+      "steps": [
+        {
+          "id": "episodes",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}ep-data.php?id={{season_id}}&format=js",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$.vf.*",
+            "selector_type": "jsonpath"
+          }
+        }
+      ]
+    },
+    "episode_providers": {
+      "name": "french_stream_clone_episode_providers",
+      "version": "1.0",
+      "variables": {
+        "base_url": "https://french-stream.net/",
+        "season_id": ""
+      },
+      "steps": [
+        {
+          "id": "providers",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}ep-data.php?id={{season_id}}&format=js",
+            "response_type": "json",
+            "timeout": 20
+          },
+          "extract": {
+            "selector": "$.vf.*",
+            "selector_type": "jsonpath"
+          },
+          "fields": {
+            "servers": {
+              "extract": {
+                "selector": "$.*",
+                "selector_type": "jsonpath"
+              },
+              "fields": {
+                "url": {
+                  "extract": {
+                    "selector": "$",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text",
+                  "transform": ["trim"]
+                },
+                "host": {
+                  "extract": {
+                    "selector": "$",
+                    "selector_type": "jsonpath"
+                  },
+                  "type": "text",
+                  "transform": [
+                    {
+                      "parse_url": "netloc"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

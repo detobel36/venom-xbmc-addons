@@ -5,7 +5,7 @@
         <import addon="repository.vstream"/>
         <import addon="script.module.qrcode"/>
         <import addon="script.module.requests"/>
-        <import addon="script.module.jexflow" version="0.1.0"/>
+        <import addon="script.module.jexflow" version="0.0.3"/>
         <import addon="script.module.dnspython" optional="true"/>
         <!-- Pour le DEBUG        <import addon="script.module.pydevd" version="4.4.0"/> -->
     </requires>

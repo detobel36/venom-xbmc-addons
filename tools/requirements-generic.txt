@@ -1,2 +1,2 @@
-# Jexflow revision used for the Generic site workflows.
-jexflow @ git+https://github.com/detobel36/Jexflow.git@b9dc0cf5ba43c29545f954320faf6cf04ecf2e24
+# Jexflow v0.0.3 revision used for the Generic site workflows.
+jexflow @ git+https://github.com/detobel36/Jexflow.git@a9b0b2060ea7709619870bece14fcfd920fddc7e

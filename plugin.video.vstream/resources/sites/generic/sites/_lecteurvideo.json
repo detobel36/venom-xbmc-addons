@@ -1,0 +1,105 @@
+{
+  "name": "lecteurvideo_player_extract",
+  "version": "1.0",
+  "variables": {},
+  "steps": [
+    {
+      "id": "lecteurvideo_players",
+      "for_each": {
+        "from": "play",
+        "when": {
+          "field": "url",
+          "operator": "contains",
+          "value": "lecteurvideo.com"
+        }
+      },
+      "request": {
+        "method": "GET",
+        "url": "{{url}}",
+        "headers": {
+          "Referer": "{{url}}"
+        },
+        "response_type": "html",
+        "timeout": 20
+      },
+      "extract": {
+        "selector": "//li[contains(@onclick, 'showVideo')]",
+        "selector_type": "xpath"
+      },
+      "fields": {
+        "play_url": {
+          "extract": {
+            "selector": ".",
+            "selector_type": "xpath"
+          },
+          "type": "attribute",
+          "attribute": "onclick",
+          "transform": [
+            {
+              "regex": {
+                "pattern": "showVideo\\('([^']+)'",
+                "group": 1
+              }
+            },
+            "base64_decode",
+            "trim"
+          ]
+        },
+        "url": {
+          "extract": {
+            "selector": ".",
+            "selector_type": "xpath"
+          },
+          "type": "attribute",
+          "attribute": "onclick",
+          "transform": [
+            {
+              "regex": {
+                "pattern": "showVideo\\('([^']+)'",
+                "group": 1
+              }
+            },
+            "base64_decode",
+            "trim"
+          ]
+        },
+        "host": {
+          "extract": {
+            "selector": ".",
+            "selector_type": "xpath"
+          },
+          "type": "attribute",
+          "attribute": "onclick",
+          "transform": [
+            {
+              "regex": {
+                "pattern": "showVideo\\('([^']+)'",
+                "group": 1
+              }
+            },
+            "base64_decode",
+            {
+              "parse_url": "netloc"
+            }
+          ]
+        },
+        "lang": {
+          "extract": {
+            "selector": ".//p",
+            "selector_type": "xpath"
+          },
+          "type": "text",
+          "transform": [
+            "trim",
+            {
+              "regex": {
+                "pattern": "^([^ -]+)",
+                "group": 1
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

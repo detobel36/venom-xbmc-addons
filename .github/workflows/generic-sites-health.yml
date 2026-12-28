@@ -1,0 +1,88 @@
+name: Generic sites daily health report
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  report-and-publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Generic-site checker dependencies
+        run: python -m pip install -r tools/requirements-generic.txt
+
+      - name: Check sites and compare with the previous report
+        run: |
+          python tools/check_generic_sites.py \
+            --report-json reports/latest.json \
+            --previous-report reports/latest.json
+          python tools/render_generic_report.py reports/latest.json \
+            --output site/health/index.html
+
+      - name: Save the latest report for tomorrow's comparison
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/latest.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update Generic sites health report"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Find the latest published release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release view --json tagName --jq .tagName)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the latest published release
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.tag }}
+          path: release-source
+
+      - name: Build the existing Kodi Pages site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          python release-source/tools/build_kodi_repository.py \
+            --version "$version" \
+            --output release-source/site/repo \
+            --release-output release-source/dist
+          mkdir -p release-source/site/health
+          cp reports/latest.json release-source/site/health/latest.json
+          cp site/health/index.html release-source/site/health/index.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: release-source/site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

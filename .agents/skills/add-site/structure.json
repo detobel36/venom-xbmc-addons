@@ -1,0 +1,49 @@
+{
+  "id": "<site>",
+  "label": "<display_name>",
+  "enabled": true,
+  "workflows": {
+    "movies": {
+      "name": "<site>_movie_search",
+      "version": "1.0",
+      "variables": {},
+      "steps": []
+    },
+    "series": {
+      "name": "<site>_series_search",
+      "version": "1.0",
+      "variables": {},
+      "steps": []
+    },
+    "movie_providers": {
+      "name": "<site>_movie_providers",
+      "version": "1.0",
+      "variables": {},
+      "steps": []
+    },
+    "series_seasons": {
+      "name": "<site>_series_seasons",
+      "version": "1.0",
+      "variables": {},
+      "steps": []
+    },
+    "season_episodes": {
+      "name": "<site>_season_episodes",
+      "version": "1.0",
+      "variables": {},
+      "steps": []
+    },
+    "episode_providers": {
+      "name": "<site>_episode_providers",
+      "version": "1.0",
+      "variables": {},
+      "steps": []
+    },
+    "provider_play": {
+      "name": "<site>_provider_play",
+      "version": "1.0",
+      "variables": {},
+      "steps": []
+    }
+  }
+}

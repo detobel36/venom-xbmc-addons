@@ -1,0 +1,726 @@
+{
+  "id": "cpasmieux",
+  "label": "CpasMieux",
+  "enabled": true,
+  "workflows": {
+    "movies": {
+      "name": "cpasmieux_movie_search",
+      "version": "1.0",
+      "variables": {
+        "base_url": "https://www.cpasmieux.is/",
+        "query": "",
+        "query_text": ""
+      },
+      "steps": [
+        {
+          "id": "search",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}search/{{query_text}}/",
+            "response_type": "html",
+            "timeout": 20,
+            "headers": {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+              "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+              "Referer": "https://www.cpasmieux.is/"
+            }
+          },
+          "extract": {
+            "selector": "//div[@class='movie-item2']",
+            "selector_type": "xpath"
+          },
+          "fields": {
+            "title": {
+              "extract": {
+                "selector": ".//div[@class='mi2-title']",
+                "selector_type": "xpath"
+              },
+              "type": "text",
+              "transform": [
+                "trim",
+                "html_decode"
+              ]
+            },
+            "url": {
+              "extract": {
+                "selector": ".//a",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "href",
+              "transform": [
+                "trim",
+                {
+                  "urljoin": "https://www.cpasmieux.is/"
+                }
+              ]
+            },
+            "poster": {
+              "extract": {
+                "selector": ".//div[contains(@class, 'mi2-img')]//img",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "src",
+              "transform": [
+                "trim",
+                {
+                  "urljoin": "https://www.cpasmieux.is/"
+                }
+              ]
+            },
+            "lang": {
+              "extract": {
+                "selector": ".//div[contains(@class, 'mi2-in')]",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "class",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "th-(vf|vostfr|vff|vo)\\b",
+                    "group": 1
+                  }
+                },
+                "upper"
+              ]
+            },
+            "content_id": {
+              "extract": {
+                "selector": ".//a",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "href",
+              "transform": [
+                "trim",
+                {
+                  "urljoin": "https://www.cpasmieux.is/"
+                }
+              ]
+            },
+            "slug": {
+              "extract": {
+                "selector": ".//a",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "href",
+              "transform": [
+                "trim",
+                {
+                  "urljoin": "https://www.cpasmieux.is/"
+                }
+              ]
+            }
+          },
+          "conditions": [
+            {
+              "field": "title",
+              "operator": "contains",
+              "value": "{{query_text}}"
+            },
+            {
+              "field": "poster",
+              "operator": "not_contains",
+              "value": "saison"
+            }
+          ]
+        },
+        {
+          "id": "details",
+          "for_each": {
+            "from": "search"
+          },
+          "request": {
+            "method": "GET",
+            "url": "{{url}}",
+            "response_type": "html",
+            "timeout": 20,
+            "headers": {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+              "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+              "Referer": "https://www.cpasmieux.is/"
+            }
+          },
+          "extract": {
+            "selector": "//div[@id='kino-page']",
+            "selector_type": "xpath"
+          },
+          "fields": {
+            "year": {
+              "extract": {
+                "selector": ".//li[contains(@class, 'details-f') and contains(., 'Date de sortie')]",
+                "selector_type": "xpath"
+              },
+              "type": "text",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "(\\d{4})",
+                    "group": 1
+                  }
+                },
+                "trim"
+              ]
+            },
+            "description": {
+              "extract": {
+                "selector": ".//p[@class='full-desc']/following-sibling::p[1]",
+                "selector_type": "xpath"
+              },
+              "type": "text",
+              "transform": [
+                "trim",
+                "html_decode"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "series": {
+      "name": "cpasmieux_series_search",
+      "version": "1.0",
+      "variables": {
+        "base_url": "https://www.cpasmieux.is/",
+        "query": "",
+        "query_text": ""
+      },
+      "steps": [
+        {
+          "id": "search",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}search/{{query_text}}/",
+            "response_type": "html",
+            "timeout": 20,
+            "headers": {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+              "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+              "Referer": "https://www.cpasmieux.is/"
+            }
+          },
+          "extract": {
+            "selector": "//div[@class='movie-item2']",
+            "selector_type": "xpath"
+          },
+          "fields": {
+            "title": {
+              "extract": {
+                "selector": ".//div[@class='mi2-title']",
+                "selector_type": "xpath"
+              },
+              "type": "text",
+              "transform": [
+                "trim",
+                "html_decode"
+              ]
+            },
+            "url": {
+              "extract": {
+                "selector": ".//a",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "href",
+              "transform": [
+                "trim",
+                {
+                  "urljoin": "https://www.cpasmieux.is/"
+                }
+              ]
+            },
+            "poster": {
+              "extract": {
+                "selector": ".//div[contains(@class, 'mi2-img')]//img",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "src",
+              "transform": [
+                "trim",
+                {
+                  "urljoin": "https://www.cpasmieux.is/"
+                }
+              ]
+            },
+            "lang": {
+              "extract": {
+                "selector": ".//div[contains(@class, 'mi2-in')]",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "class",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "th-(vf|vostfr|vff|vo)\\b",
+                    "group": 1
+                  }
+                },
+                "upper"
+              ]
+            },
+            "content_id": {
+              "extract": {
+                "selector": ".//a",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "href",
+              "transform": [
+                "trim",
+                {
+                  "urljoin": "https://www.cpasmieux.is/"
+                }
+              ]
+            },
+            "slug": {
+              "extract": {
+                "selector": ".//a",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "href",
+              "transform": [
+                "trim",
+                {
+                  "urljoin": "https://www.cpasmieux.is/"
+                }
+              ]
+            }
+          },
+          "conditions": [
+            {
+              "field": "title",
+              "operator": "contains",
+              "value": "{{query_text}}"
+            },
+            {
+              "field": "poster",
+              "operator": "contains",
+              "value": "saison"
+            }
+          ]
+        }
+      ]
+    },
+    "movie_providers": {
+      "name": "cpasmieux_movie_providers",
+      "version": "1.0",
+      "variables": {
+        "base_url": "https://www.cpasmieux.is/",
+        "content_id": ""
+      },
+      "steps": [
+        {
+          "id": "providers",
+          "request": {
+            "method": "GET",
+            "url": "{{content_id}}",
+            "response_type": "html",
+            "timeout": 20,
+            "headers": {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+              "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+              "Referer": "https://www.cpasmieux.is/"
+            }
+          },
+          "extract": {
+            "selector": "//div[@id='kino-page']",
+            "selector_type": "xpath"
+          },
+          "fields": {
+            "poster": {
+              "extract": {
+                "selector": ".//div[contains(@class, 'full-poster')]//img",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "src",
+              "transform": [
+                "trim",
+                {
+                  "urljoin": "https://www.cpasmieux.is/"
+                }
+              ]
+            },
+            "lang": {
+              "extract": {
+                "selector": ".//div[contains(@class, 'th-in_')]",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "class",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "th-(vf|vostfr|vff|vo)\\b",
+                    "group": 1
+                  }
+                },
+                "upper"
+              ]
+            },
+            "servers": {
+              "extract": {
+                "selector": ".//ul[contains(@class, 'player-list')]//div[contains(@class, 'lien')]",
+                "selector_type": "xpath"
+              },
+              "fields": {
+                "url": {
+                  "extract": {
+                    "selector": ".",
+                    "selector_type": "xpath"
+                  },
+                  "type": "attribute",
+                  "attribute": "data-url",
+                  "transform": [
+                    "trim"
+                  ]
+                },
+                "host": {
+                  "extract": {
+                    "selector": ".//span[contains(@class, 'serv')]",
+                    "selector_type": "xpath"
+                  },
+                  "type": "text",
+                  "transform": [
+                    "trim",
+                    "html_decode"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "series_seasons": {
+      "name": "cpasmieux_series_seasons",
+      "version": "1.0",
+      "variables": {
+        "base_url": "https://www.cpasmieux.is/",
+        "series_slug": ""
+      },
+      "steps": [
+        {
+          "id": "seasons",
+          "request": {
+            "method": "GET",
+            "url": "{{series_slug}}",
+            "response_type": "html",
+            "timeout": 20,
+            "headers": {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+              "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+              "Referer": "https://www.cpasmieux.is/"
+            }
+          },
+          "extract": {
+            "selector": "//div[@class='seasons']//a[.//figcaption]",
+            "selector_type": "xpath"
+          },
+          "fields": {
+            "number": {
+              "extract": {
+                "selector": ".//figcaption",
+                "selector_type": "xpath"
+              },
+              "type": "text",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "(\\d+)",
+                    "group": 1
+                  }
+                },
+                "trim"
+              ]
+            },
+            "title": {
+              "extract": {
+                "selector": ".//div[contains(@class, 'mi2-title-s')]",
+                "selector_type": "xpath"
+              },
+              "type": "text",
+              "transform": [
+                "trim",
+                "html_decode"
+              ]
+            },
+            "url": {
+              "extract": {
+                "selector": ".",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "href",
+              "transform": [
+                "trim",
+                {
+                  "urljoin": "https://www.cpasmieux.is/"
+                }
+              ]
+            },
+            "poster": {
+              "extract": {
+                "selector": ".//img",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "src",
+              "transform": [
+                "trim",
+                {
+                  "urljoin": "https://www.cpasmieux.is/"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "season_episodes": {
+      "name": "cpasmieux_season_episodes",
+      "version": "1.0",
+      "variables": {
+        "base_url": "https://www.cpasmieux.is/",
+        "content_id": "",
+        "season_number": "",
+        "season_id": "",
+        "season_url": ""
+      },
+      "steps": [
+        {
+          "id": "episodes",
+          "request": {
+            "method": "GET",
+            "url": "{{season_url}}",
+            "response_type": "html",
+            "timeout": 20,
+            "headers": {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+              "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+              "Referer": "https://www.cpasmieux.is/"
+            }
+          },
+          "extract": {
+            "selector": "//div[@class='seasons']//a[.//div[@class='fsa-ep']]",
+            "selector_type": "xpath"
+          },
+          "fields": {
+            "episode_id": {
+              "extract": {
+                "selector": ".",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "href",
+              "transform": [
+                "trim",
+                {
+                  "urljoin": "https://www.cpasmieux.is/"
+                }
+              ]
+            },
+            "season_number": {
+              "extract": {
+                "selector": ".",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "href",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "-saison-(\\d+)-episode-\\d+\\.html",
+                    "group": 1
+                  }
+                },
+                "trim"
+              ]
+            },
+            "episode_number": {
+              "extract": {
+                "selector": ".",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "href",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "-episode-(\\d+)\\.html",
+                    "group": 1
+                  }
+                },
+                "trim"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "episode_providers": {
+      "name": "cpasmieux_episode_providers",
+      "version": "1.0",
+      "variables": {
+        "base_url": "https://www.cpasmieux.is/",
+        "episode_id": "",
+        "season_number": "",
+        "episode_number": ""
+      },
+      "steps": [
+        {
+          "id": "providers",
+          "request": {
+            "method": "GET",
+            "url": "{{episode_id}}",
+            "response_type": "html",
+            "timeout": 20,
+            "headers": {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+              "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+              "Referer": "https://www.cpasmieux.is/"
+            }
+          },
+          "extract": {
+            "selector": "//div[@id='kino-page']",
+            "selector_type": "xpath"
+          },
+          "fields": {
+            "poster": {
+              "extract": {
+                "selector": ".//div[contains(@class, 'full-poster')]//img",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "src",
+              "transform": [
+                "trim",
+                {
+                  "urljoin": "https://www.cpasmieux.is/"
+                }
+              ]
+            },
+            "lang": {
+              "extract": {
+                "selector": ".//div[contains(@class, 'th-in_')]",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "class",
+              "transform": [
+                {
+                  "regex": {
+                    "pattern": "th-(vf|vostfr|vff|vo)\\b",
+                    "group": 1
+                  }
+                },
+                "upper"
+              ]
+            },
+            "servers": {
+              "extract": {
+                "selector": ".//ul[contains(@class, 'player-list')]//div[contains(@class, 'lien')]",
+                "selector_type": "xpath"
+              },
+              "fields": {
+                "url": {
+                  "extract": {
+                    "selector": ".",
+                    "selector_type": "xpath"
+                  },
+                  "type": "attribute",
+                  "attribute": "data-url",
+                  "transform": [
+                    "trim"
+                  ]
+                },
+                "host": {
+                  "extract": {
+                    "selector": ".//span[contains(@class, 'serv')]",
+                    "selector_type": "xpath"
+                  },
+                  "type": "text",
+                  "transform": [
+                    "trim",
+                    "html_decode"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "provider_play": {
+      "name": "cpasmieux_provider_play",
+      "version": "1.0",
+      "variables": {
+        "base_url": "https://www.cpasmieux.is/",
+        "url": "https://www.cpasmieux.is/",
+        "key_query": "",
+        "server_index": ""
+      },
+      "steps": [
+        {
+          "id": "play",
+          "request": {
+            "method": "GET",
+            "url": "{{url}}",
+            "response_type": "html",
+            "timeout": 20,
+            "headers": {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+              "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+              "Referer": "https://www.cpasmieux.is/"
+            }
+          },
+          "extract": {
+            "selector": "//ul[contains(@class, 'player-list')]//div[contains(@class, 'lien')][1]",
+            "selector_type": "xpath"
+          },
+          "fields": {
+            "play_url": {
+              "extract": {
+                "selector": ".",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "data-url",
+              "transform": [
+                "trim"
+              ]
+            },
+            "url": {
+              "extract": {
+                "selector": ".",
+                "selector_type": "xpath"
+              },
+              "type": "attribute",
+              "attribute": "data-url",
+              "transform": [
+                "trim"
+              ]
+            },
+            "host": {
+              "extract": {
+                "selector": ".//span[contains(@class, 'serv')]",
+                "selector_type": "xpath"
+              },
+              "type": "text",
+              "transform": [
+                "trim",
+                "html_decode"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -22,7 +22,10 @@ def _site_config_paths(config_dir):
     return [
         os.path.join(sites_dir, filename)
         for filename in sorted(os.listdir(sites_dir))
-        if filename.lower().endswith('.json')
+        if (
+            filename.lower().endswith('.json')
+            and not filename.startswith(('_', '.'))
+        )
     ]
 
 
@@ -78,12 +81,19 @@ def _get_scraper_class():
     return Scraper
 
 
-def _run_workflow(workflow, variables, scraper_class):
+def _run_workflow(workflow, variables, scraper_class, include_dir=None):
     config = copy.deepcopy(workflow)
     config_variables = config.setdefault('variables', {})
     for key, value in variables.items():
         if value is not None:
             config_variables[key] = str(value)
+    if include_dir:
+        for step in config.get('steps', []):
+            include_path = step.get('include')
+            if include_path and not os.path.isabs(include_path):
+                step['include'] = os.path.abspath(
+                    os.path.join(include_dir, include_path)
+                )
     return scraper_class(config).run()
 
 
@@ -124,7 +134,12 @@ def run_site_workflow(
             return []
 
         scraper_class = scraper_class or _get_scraper_class()
-        return _run_workflow(workflow, variables or {}, scraper_class)
+        return _run_workflow(
+            workflow,
+            variables or {},
+            scraper_class,
+            include_dir=os.path.join(config_dir, 'sites'),
+        )
     except Exception as error:
         if on_error:
             on_error(source, error)
@@ -166,6 +181,7 @@ def search(media_type, query, scraper_class=None, config_dir=None, on_error=None
                 workflow,
                 {'query': encoded_query, 'query_text': query},
                 scraper_class,
+                include_dir=os.path.join(config_dir, 'sites'),
             ):
                 if not isinstance(item, dict):
                     continue

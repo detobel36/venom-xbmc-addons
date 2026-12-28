@@ -18,7 +18,10 @@ SITE_CONFIG_DIR = os.path.join(CONFIG_DIR, 'sites')
 def main():
     validated = 0
     for filename in sorted(os.listdir(SITE_CONFIG_DIR)):
-        if not filename.lower().endswith('.json'):
+        if (
+            not filename.lower().endswith('.json')
+            or filename.startswith(('_', '.'))
+        ):
             continue
         path = os.path.join(SITE_CONFIG_DIR, filename)
         with open(path, 'r') as site_file:
@@ -26,7 +29,7 @@ def main():
         site_id = site.get('id', os.path.splitext(filename)[0])
 
         for media_type, workflow in site.get('workflows', {}).items():
-            ConfigLoader.load_from_dict(workflow)
+            ConfigLoader.load_from_dict(workflow, base_dir=SITE_CONFIG_DIR)
             print('OK: %s / %s (%s)' % (site_id, media_type, filename))
             validated += 1
 
